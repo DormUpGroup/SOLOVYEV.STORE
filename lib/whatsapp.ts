@@ -1,5 +1,6 @@
 import configData from "@/data/config.json";
 import { qualifiesForFreeShipping } from "./first-order-discount";
+import { stackedUnitPrice, storeDiscountPercentFor } from "./global-discount";
 import { formatPrice, formatPriceOrDm } from "./products";
 import type { CartItem, Product, SellTradeFormData, StoreConfig } from "./types";
 
@@ -95,13 +96,18 @@ export function buildSingleItemMessage(
   const sym = cfg.currency.symbol;
   const sizeLine = size ? `\n📐 Size: ${size}` : "";
   const productUrl = `${siteUrl}/product/${product.slug}`;
+  const unitPrice = stackedUnitPrice(
+    product.price,
+    product.originalPrice,
+    storeDiscountPercentFor(product.storeDiscount, cfg.globalDiscountPercent),
+  );
 
   return (
     `Hi ${cfg.contacts.managerName}! I want to order:\n\n` +
     `🆔 Order: ${ref}\n` +
     `🏷️ ${product.title}\n` +
     `🔢 SKU: #${product.id}${sizeLine}\n` +
-    `💰 Price: ${formatPriceOrDm(product.price, sym)}\n` +
+    `💰 Price: ${product.price > 0 ? formatPrice(unitPrice, sym) : formatPriceOrDm(product.price, sym)}\n` +
     `🔗 ${productUrl}` +
     formatCustomerBlock(customer) +
     `\nPlease confirm availability.`
@@ -125,7 +131,12 @@ export function buildCartMessage(
   cartItems.forEach((item, index) => {
     const product = products.find((p) => p.id === item.id);
     if (!product) return;
-    const lineTotal = product.price * item.quantity;
+    const unitPrice = stackedUnitPrice(
+    product.price,
+    product.originalPrice,
+    storeDiscountPercentFor(product.storeDiscount, cfg.globalDiscountPercent),
+  );
+    const lineTotal = unitPrice * item.quantity;
     subtotal += lineTotal;
     message += `${index + 1}. ${product.title}\n`;
     message += `   Size: ${item.size || "One Size"}\n`;

@@ -516,6 +516,9 @@ export interface Dictionary {
       tagline: string;
     };
   };
+  storeDiscount: {
+    included: string;
+  };
   checkout: {
     title: string;
     empty: string;

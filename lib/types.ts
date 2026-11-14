@@ -44,6 +44,8 @@ export interface StoreConfig {
     authenticity: string;
     newDrops: string;
   };
+  /** Store-wide percent added on top of each product's own discount. 0 is off. */
+  globalDiscountPercent?: number;
 }
 
 export interface ProductImage {
@@ -65,6 +67,8 @@ export interface Product {
   clothingType?: ClothingType;
   price: number;
   originalPrice?: number;
+  /** Included in the store discount. The saved price is unchanged. */
+  storeDiscount?: boolean;
   condition: string;
   brand: string;
   badge: string;

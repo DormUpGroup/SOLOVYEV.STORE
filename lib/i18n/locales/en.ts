@@ -617,6 +617,9 @@ export const en: Dictionary = {
       tagline: "Israel’s resale marketplace · demo",
     },
   },
+  storeDiscount: {
+    included: "Includes {percent}% store discount",
+  },
   checkout: {
     title: "CHECKOUT.",
     empty: "Your cart is empty.",

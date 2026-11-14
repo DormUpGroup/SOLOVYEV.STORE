@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import {
+  formatPrice,
   formatPriceOrDm,
   getProductBySlug,
   isProductUnavailable,
@@ -10,6 +11,7 @@ import { getConfig, getProductBySlugFromStore, getProducts } from "@/lib/data/st
 import { ProductPageClient } from "@/components/product/ProductPageClient";
 import { ProductPageDetails } from "@/components/product/ProductPageDetails";
 import { safeJsonLd } from "@/lib/safe-json-ld";
+import { stackedUnitPrice, storeDiscountPercentFor } from "@/lib/global-discount";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -28,17 +30,24 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://solovyev.store";
   const ogImage = absoluteProductImageUrl(siteUrl, product.img);
+  const config = await getConfig();
+  const salePrice = stackedUnitPrice(
+    product.price,
+    product.originalPrice,
+    storeDiscountPercentFor(product.storeDiscount, config.globalDiscountPercent),
+  );
+  const priceLabel = product.price > 0 ? formatPrice(salePrice) : formatPriceOrDm(product.price);
 
   return {
     title: product.title,
     description: product.description
       ? product.description.slice(0, 160)
-      : `${product.brand} — ${product.condition}. ${formatPriceOrDm(product.price)}. Authentic streetwear at SOLOVYEV STORE.`,
+      : `${product.brand} — ${product.condition}. ${priceLabel}. Authentic streetwear at SOLOVYEV STORE.`,
     openGraph: {
       title: product.title,
       description: product.description
         ? product.description.slice(0, 160)
-        : `${product.brand} — ${formatPriceOrDm(product.price)}`,
+        : `${product.brand} — ${priceLabel}`,
       images: ogImage ? [{ url: ogImage, width: 800, height: 800 }] : [],
       url: `${siteUrl}/product/${product.slug}`,
     },
@@ -59,6 +68,11 @@ export default async function ProductPage({ params }: PageProps) {
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://solovyev.store";
   const unavailable = isProductUnavailable(product);
   const imageUrl = absoluteProductImageUrl(siteUrl, product.img);
+  const salePrice = stackedUnitPrice(
+    product.price,
+    product.originalPrice,
+    storeDiscountPercentFor(product.storeDiscount, config.globalDiscountPercent),
+  );
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -70,7 +84,7 @@ export default async function ProductPage({ params }: PageProps) {
     offers: {
       "@type": "Offer",
       priceCurrency: config.currency.code,
-      price: product.price,
+      price: product.price > 0 ? salePrice : product.price,
       availability: unavailable
         ? "https://schema.org/OutOfStock"
         : "https://schema.org/InStock",

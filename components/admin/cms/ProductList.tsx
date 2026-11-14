@@ -21,6 +21,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { GripVertical, Plus } from "lucide-react";
 import type { Product, ProductCategory } from "@/lib/types";
 import { AdminProductImage } from "@/lib/admin-images";
+import { stackedUnitPrice, storeDiscountPercentFor } from "@/lib/global-discount";
 
 const STATUS_LABELS: Record<Product["status"], string> = {
   available: "Available",
@@ -52,19 +53,31 @@ interface ProductListProps {
   addLabel?: string;
   editingProductId?: number | null;
   inlineEditor?: ReactNode;
+  globalDiscountPercent?: number;
+  selectedIds?: number[];
+  onToggleSelect?: (id: number) => void;
+  onSelectVisible?: (ids: number[], selected: boolean) => void;
 }
 
 function SortableRow({
   product,
   highlighted,
+  globalDiscountPercent = 0,
+  selected = false,
+  onToggleSelect,
   onEdit,
   onDelete,
 }: {
   product: Product;
   highlighted: boolean;
+  globalDiscountPercent?: number;
+  selected?: boolean;
+  onToggleSelect?: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const appliedPercent = storeDiscountPercentFor(product.storeDiscount, globalDiscountPercent);
+  const customerPrice = stackedUnitPrice(product.price, product.originalPrice, appliedPercent);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: String(product.id),
   });
@@ -79,7 +92,7 @@ function SortableRow({
     <div
       ref={setNodeRef}
       style={style}
-      className={`grid grid-cols-[auto_5rem_minmax(0,1fr)_5rem_7.5rem_auto] items-center gap-3 rounded-xl border border-admin-border bg-admin-surface p-3 transition hover:bg-white/[0.03] ${
+      className={`grid grid-cols-[auto_auto_5rem_minmax(0,1fr)_6.5rem_7.5rem_auto] items-center gap-3 rounded-xl border border-admin-border bg-admin-surface p-3 transition hover:bg-white/[0.03] ${
         highlighted ? "ring-2 ring-admin-accent/50" : ""
       }`}
     >
@@ -91,6 +104,14 @@ function SortableRow({
       >
         <GripVertical size={16} />
       </button>
+      <input
+        type="checkbox"
+        className="h-4 w-4 accent-admin-accent"
+        checked={selected}
+        aria-label={`Select ${product.title}`}
+        onChange={() => onToggleSelect?.()}
+        onPointerDown={(event) => event.stopPropagation()}
+      />
       <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-white">
         {product.img ? (
           <AdminProductImage
@@ -110,7 +131,10 @@ function SortableRow({
         </p>
       </div>
       <span className="text-base font-semibold tabular-nums text-admin-text">
-        {product.price > 0 ? `₪${product.price}` : "—"}
+        {product.price > 0 ? `₪${customerPrice}` : "—"}
+        {appliedPercent > 0 && product.price > 0 ? (
+          <span className="mt-0.5 block text-xs font-normal text-admin-muted">base ₪{product.price}</span>
+        ) : null}
       </span>
       <div className="flex justify-center">
         <span className={`admin-pill ${STATUS_BADGE_CLASS[product.status]}`}>
@@ -139,6 +163,10 @@ export function ProductList({
   addLabel,
   editingProductId,
   inlineEditor,
+  globalDiscountPercent = 0,
+  selectedIds = [],
+  onToggleSelect,
+  onSelectVisible,
 }: ProductListProps) {
   const [brandFilter, setBrandFilter] = useState("");
   const [search, setSearch] = useState("");
@@ -221,6 +249,19 @@ export function ProductList({
             </option>
           ))}
         </select>
+        <button
+          type="button"
+          className="admin-btn"
+          onClick={() => {
+            const ids = filtered.map((product) => product.id);
+            const allSelected = ids.length > 0 && ids.every((id) => selectedIds.includes(id));
+            onSelectVisible?.(ids, !allSelected);
+          }}
+        >
+          {filtered.length > 0 && filtered.every((product) => selectedIds.includes(product.id))
+            ? "Clear shown"
+            : "Select shown"}
+        </button>
         <button type="button" className="admin-btn admin-btn-primary ml-auto gap-1.5" onClick={onAdd}>
           <Plus size={16} />
           {addLabel ?? "Add product"}
@@ -250,6 +291,9 @@ export function ProductList({
                         <SortableRow
                           product={p}
                           highlighted={highlightedId === p.id}
+                          globalDiscountPercent={globalDiscountPercent}
+                          selected={selectedIds.includes(p.id)}
+                          onToggleSelect={() => onToggleSelect?.(p.id)}
                           onEdit={() => onEdit(p)}
                           onDelete={() => onDelete(p.id)}
                         />

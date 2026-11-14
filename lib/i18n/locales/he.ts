@@ -615,6 +615,9 @@ export const he: Dictionary = {
       tagline: "מרקטפלייס הריסייל של ישראל · דמו",
     },
   },
+  storeDiscount: {
+    included: "כולל {percent}% הנחת חנות",
+  },
   checkout: {
     title: "תשלום.",
     empty: "העגלה ריקה.",

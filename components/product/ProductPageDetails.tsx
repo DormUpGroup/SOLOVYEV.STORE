@@ -14,6 +14,8 @@ import { FavoriteButton } from "@/components/catalog/FavoriteButton";
 import { ProductPurchasePanel } from "@/components/product/ProductPurchasePanel";
 import { ProductImageLoupe } from "@/components/ui/ProductImageLoupe";
 import { GuestDiscountLink } from "@/components/promo/GuestDiscountLink";
+import { useStore } from "@/components/providers/StoreProvider";
+import { compareAtPrice, stackedUnitPrice, storeDiscountPercentFor } from "@/lib/global-discount";
 import type { Product } from "@/lib/types";
 
 interface ProductPageDetailsProps {
@@ -26,6 +28,10 @@ export function ProductPageDetails({
   currencySymbol,
 }: ProductPageDetailsProps) {
   const { dict } = useI18n();
+  const { config } = useStore();
+  const storePercent = storeDiscountPercentFor(product.storeDiscount, config.globalDiscountPercent);
+  const salePrice = stackedUnitPrice(product.price, product.originalPrice, storePercent);
+  const wasPrice = compareAtPrice(product.price, product.originalPrice, storePercent);
   const statusLabel = getStatusLabel(product.status, dict.product);
   const [activeImg, setActiveImg] = useState(
     () => product.img || product.images?.[0]?.imageUrl || "",
@@ -113,18 +119,28 @@ export function ProductPageDetails({
           <h1>{product.title}</h1>
           <div className="modal-price-row">
             <p className="modal-price">
-              {formatPriceOrDm(product.price, currencySymbol)}
+              {product.price > 0
+                ? formatPrice(salePrice, currencySymbol)
+                : formatPriceOrDm(product.price, currencySymbol)}
             </p>
-            <GuestDiscountLink price={product.price} symbol={currencySymbol} />
+            <GuestDiscountLink
+              price={product.price > 0 ? salePrice : product.price}
+              symbol={currencySymbol}
+            />
             <FavoriteButton productId={product.id} variant="inline" />
           </div>
           {product.description ? (
             <p className="product-description">{product.description}</p>
           ) : null}
-          {product.originalPrice ? (
+          {wasPrice ? (
             <p className="original-price-inline">
               {dict.product.was}{" "}
-              {formatPrice(product.originalPrice, currencySymbol)}
+              {formatPrice(wasPrice, currencySymbol)}
+            </p>
+          ) : null}
+          {storePercent > 0 && product.price > 0 ? (
+            <p className="original-price-inline">
+              {dict.storeDiscount.included.replace("{percent}", String(storePercent))}
             </p>
           ) : null}
           <p>

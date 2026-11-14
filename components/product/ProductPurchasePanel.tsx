@@ -4,6 +4,7 @@ import { useCart } from "@/components/providers/CartProvider";
 import { useUI } from "@/components/providers/UIProvider";
 import { useI18n } from "@/components/providers/I18nProvider";
 import {
+  formatPrice,
   formatPriceOrDm,
   isProductUnavailable,
 } from "@/lib/products";
@@ -13,6 +14,7 @@ import type { Product } from "@/lib/types";
 import { useState } from "react";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { checkoutLoginHref } from "@/lib/customer-auth";
+import { stackedUnitPrice, storeDiscountPercentFor } from "@/lib/global-discount";
 
 interface ProductPurchasePanelProps {
   product: Product;
@@ -31,11 +33,13 @@ export function ProductPurchasePanel({
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
   const { user } = useAuth();
   const unavailable = isProductUnavailable(product);
+  const storePercent = storeDiscountPercentFor(product.storeDiscount, config.globalDiscountPercent);
+  const salePrice = stackedUnitPrice(product.price, product.originalPrice, storePercent);
 
   const handleBuyNow = () => {
     if (unavailable) return;
     if (!addToCart(product.id, selectedSize || "")) return;
-    trackBeginCheckout(product.price, 1);
+    trackBeginCheckout(product.price > 0 ? salePrice : product.price, 1);
     window.location.href = user ? "/checkout" : checkoutLoginHref("/checkout");
   };
 
@@ -93,7 +97,14 @@ export function ProductPurchasePanel({
           </button>
         ) : null}
       </div>
-      <p className="product-page-price-note">{formatPriceOrDm(product.price, config.currency.symbol)}</p>
+      <p className="product-page-price-note">
+        {product.price > 0
+          ? formatPrice(salePrice, config.currency.symbol)
+          : formatPriceOrDm(product.price, config.currency.symbol)}
+        {storePercent > 0 && product.price > 0
+          ? ` · ${dict.storeDiscount.included.replace("{percent}", String(storePercent))}`
+          : ""}
+      </p>
     </div>
   );
 }

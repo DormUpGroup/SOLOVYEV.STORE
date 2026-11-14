@@ -12,6 +12,7 @@ import {
 import { getProductById } from "@/lib/products";
 import { useStore } from "@/components/providers/StoreProvider";
 import { trackAddToCart } from "@/lib/analytics";
+import { stackedUnitPrice, storeDiscountPercentFor } from "@/lib/global-discount";
 import { useI18n } from "@/components/providers/I18nProvider";
 import type { CartItem } from "@/lib/types";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -43,7 +44,7 @@ function normalizeCart(raw: CartItem[]): CartItem[] {
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const { products } = useStore();
+  const { products, config } = useStore();
   const { dict } = useI18n();
   const { cart: cartText } = dict;
   const { user } = useAuth();
@@ -149,14 +150,18 @@ export function CartProvider({ children }: { children: ReactNode }) {
         trackAddToCart({
           id: product.id,
           title: product.title,
-          price: product.price,
+          price: stackedUnitPrice(
+            product.price,
+            product.originalPrice,
+            storeDiscountPercentFor(product.storeDiscount, config.globalDiscountPercent),
+          ),
           size: size || "One Size",
         });
       }
       showToast(alreadyInCart ? cartText.alreadyInCart : cartText.added);
       return true;
     },
-    [showToast, cartText.added, cartText.alreadyInCart, cartText.selectSize, products],
+    [showToast, cartText.added, cartText.alreadyInCart, cartText.selectSize, products, config.globalDiscountPercent],
   );
 
   const removeFromCart = useCallback((id: number, size: string) => {

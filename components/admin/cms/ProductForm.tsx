@@ -3,6 +3,7 @@
 import type { Product, ProductCategory, ProductStatus, StoreConfig } from "@/lib/types";
 import { CLOTHING_TYPES, type ClothingType } from "@/lib/clothing-types";
 import { slugify } from "@/lib/slug";
+import { normalizeGlobalDiscountPercent, stackedUnitPrice, storeDiscountPercentFor } from "@/lib/global-discount";
 import { ImageManager, type TempImage } from "./ImageManager";
 import { ProductPreview } from "./ProductPreview";
 
@@ -49,6 +50,11 @@ export function ProductForm({
   onRefreshProduct,
 }: ProductFormProps) {
   const isNew = !product.id;
+  const globalPercent = storeDiscountPercentFor(
+    product.storeDiscount,
+    normalizeGlobalDiscountPercent(config?.globalDiscountPercent),
+  );
+  const customerPrice = stackedUnitPrice(product.price, product.originalPrice, globalPercent);
 
   const isPublished = product.status !== "draft";
   const specialStatus: "none" | "new_drop" | "made_to_order" | "brand_new" =
@@ -194,6 +200,12 @@ export function ProductForm({
               }
             />
           </label>
+          {globalPercent > 0 ? (
+            <p className="text-xs text-admin-muted sm:col-span-2">
+              Customers pay ₪{product.price > 0 ? customerPrice : "—"}. This product is selected
+              for the {globalPercent}% store discount. Price and Original price stay the base price.
+            </p>
+          ) : null}
           <label className="block">
             <span className="text-sm font-medium text-admin-muted">Status</span>
             <select
@@ -338,7 +350,7 @@ export function ProductForm({
         />
       </div>
 
-      <ProductPreview product={product} images={images} />
+      <ProductPreview product={product} images={images} globalDiscountPercent={globalPercent} />
     </div>
   );
 }

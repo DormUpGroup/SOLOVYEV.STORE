@@ -26,6 +26,7 @@ type DbProduct = {
   source: string | null;
   sort_order: number;
   clothing_type: string | null;
+  store_discount: boolean | null;
   updated_at: string;
 };
 
@@ -87,6 +88,7 @@ function mapProduct(row: DbProduct, images: ProductImage[] = []): Product {
     clothingType: mapClothingType(row),
     price: Number(row.price),
     originalPrice: row.original_price ? Number(row.original_price) : undefined,
+    storeDiscount: Boolean(row.store_discount),
     condition: row.condition,
     brand: row.brand,
     badge: row.badge,

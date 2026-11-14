@@ -13,13 +13,14 @@ import {
 } from "@/lib/customer-auth";
 import { trackBeginCheckout } from "@/lib/analytics";
 import { getProductById } from "@/lib/products";
+import { stackedUnitPrice, storeDiscountPercentFor } from "@/lib/global-discount";
 
 function WelcomeContent() {
   const router = useRouter();
   const params = useSearchParams();
   const { dict } = useI18n();
   const copy = dict.account;
-  const { products } = useStore();
+  const { products, config } = useStore();
   const { cart, openCart } = useCart();
   const checkout = isCheckoutIntent(params.get("checkout"));
   const next = params.get("next");
@@ -32,9 +33,18 @@ function WelcomeContent() {
     () =>
       cart.reduce((sum, item) => {
         const product = getProductById(products, item.id);
-        return sum + (product ? product.price * item.quantity : 0);
+        if (!product) return sum;
+        return (
+          sum +
+          stackedUnitPrice(
+            product.price,
+            product.originalPrice,
+            storeDiscountPercentFor(product.storeDiscount, config.globalDiscountPercent),
+          ) *
+            item.quantity
+        );
       }, 0),
-    [cart, products],
+    [cart, products, config.globalDiscountPercent],
   );
 
   useEffect(() => {

@@ -2,9 +2,11 @@
 
 import type { Product, ProductImage } from "@/lib/types";
 import { AdminProductImage } from "@/lib/admin-images";
+import { compareAtPrice, stackedUnitPrice } from "@/lib/global-discount";
 
 interface ProductPreviewProps {
   product: Partial<Product> & { title: string; brand: string; price: number };
+  globalDiscountPercent?: number;
   images: Array<
     | ProductImage
     | {
@@ -17,7 +19,9 @@ interface ProductPreviewProps {
   >;
 }
 
-export function ProductPreview({ product, images }: ProductPreviewProps) {
+export function ProductPreview({ product, images, globalDiscountPercent = 0 }: ProductPreviewProps) {
+  const customerPrice = stackedUnitPrice(product.price, product.originalPrice, globalDiscountPercent);
+  const was = compareAtPrice(product.price, product.originalPrice, globalDiscountPercent);
   const main = images[0];
   const mainUrl = main?.imageUrl ?? product.img ?? "";
   const position = main && "objectPosition" in main ? main.objectPosition : "50% 50%";
@@ -56,10 +60,8 @@ export function ProductPreview({ product, images }: ProductPreviewProps) {
             <p className="text-xs text-admin-muted">{product.brand}</p>
             <p className="font-semibold">{product.title || "Product title"}</p>
             <p className="mt-1">
-              {product.price > 0 ? `₪${product.price}` : "—"}
-              {product.originalPrice ? (
-                <span className="ml-2 text-admin-muted line-through">₪{product.originalPrice}</span>
-              ) : null}
+              {product.price > 0 ? `₪${customerPrice}` : "—"}
+              {was ? <span className="ml-2 text-admin-muted line-through">₪{was}</span> : null}
             </p>
           </div>
         </div>

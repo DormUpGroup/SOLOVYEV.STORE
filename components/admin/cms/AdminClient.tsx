@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { Product, ProductImage, ProductStatus, StoreConfig } from "@/lib/types";
 import { normalizePendingRotate } from "@/lib/image-crop";
 import { ProductList } from "./ProductList";
+import { GlobalDiscountBar } from "./GlobalDiscountBar";
 import { ProductForm, emptyFormProduct, type FormProduct } from "./ProductForm";
 import type { TempImage } from "./ImageManager";
 
@@ -38,6 +39,7 @@ interface AdminClientProps {
   initialProducts: Product[];
   config: StoreConfig | null;
   onProductsChange?: (products: Product[]) => void;
+  onConfigChange?: (config: StoreConfig) => void;
   mode?: AdminCatalogMode;
 }
 
@@ -45,9 +47,25 @@ export function AdminClient({
   initialProducts,
   config,
   onProductsChange,
+  onConfigChange,
   mode = "catalog",
 }: AdminClientProps) {
   const [products, setProducts] = useState(initialProducts);
+  const [storeConfig, setStoreConfig] = useState(config);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const storeDiscountKey = products
+    .filter((product) => product.storeDiscount)
+    .map((product) => product.id)
+    .sort((a, b) => a - b)
+    .join(",");
+
+  useEffect(() => {
+    setStoreConfig(config);
+  }, [config]);
+
+  useEffect(() => {
+    setSelectedIds(products.filter((product) => product.storeDiscount).map((product) => product.id));
+  }, [storeDiscountKey]);
 
   // Keep in sync when parent Refresh / router.refresh() passes a new list.
   useEffect(() => {
@@ -394,7 +412,7 @@ export function AdminClient({
     <div ref={formRef}>
       <ProductForm
         product={formProduct}
-        config={config}
+        config={storeConfig}
         images={formImages}
         slugError={slugError}
         isBusy={isBusy}
@@ -436,8 +454,45 @@ export function AdminClient({
         </p>
       ) : null}
 
+      <GlobalDiscountBar
+        config={storeConfig}
+        products={products}
+        selectedIds={selectedIds}
+        onSaved={(next, productIds) => {
+          setStoreConfig(next);
+          onConfigChange?.(next);
+          const chosen = new Set(productIds);
+          updateProducts((current) =>
+            current.map((product) => ({ ...product, storeDiscount: chosen.has(product.id) })),
+          );
+          setSelectedIds(productIds);
+          flash(
+            next.globalDiscountPercent
+              ? `Store discount ${next.globalDiscountPercent}% is on for ${productIds.length} products`
+              : "Store discount removed. Product discounts are unchanged",
+          );
+        }}
+      />
+
       <ProductList
         products={visibleProducts}
+        globalDiscountPercent={storeConfig?.globalDiscountPercent ?? 0}
+        selectedIds={selectedIds}
+        onToggleSelect={(id) =>
+          setSelectedIds((current) =>
+            current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+          )
+        }
+        onSelectVisible={(ids, selected) =>
+          setSelectedIds((current) => {
+            const next = new Set(current);
+            for (const id of ids) {
+              if (selected) next.add(id);
+              else next.delete(id);
+            }
+            return [...next];
+          })
+        }
         highlightedId={highlightedId}
         onEdit={openEdit}
         onDelete={handleDelete}

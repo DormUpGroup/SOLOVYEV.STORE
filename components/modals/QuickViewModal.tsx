@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import {
+  formatPrice,
   formatPriceOrDm,
   isProductUnavailable,
 } from "@/lib/products";
@@ -18,6 +19,7 @@ import { FavoriteButton } from "@/components/catalog/FavoriteButton";
 import { GuestDiscountLink } from "@/components/promo/GuestDiscountLink";
 import type { ProductStatus } from "@/lib/types";
 import { productImageCropStyle } from "@/lib/image-crop";
+import { compareAtPrice, stackedUnitPrice, storeDiscountPercentFor } from "@/lib/global-discount";
 
 export function QuickViewModal() {
   const { config } = useStore();
@@ -50,9 +52,16 @@ export function QuickViewModal() {
     setSelectedSize(null);
     if (selectedProduct && activeModal === "quickView") {
       setActiveImg(selectedProduct.img || selectedProduct.images?.[0]?.imageUrl || "");
-      trackViewItem(selectedProduct);
+      trackViewItem({
+        ...selectedProduct,
+        price: stackedUnitPrice(
+          selectedProduct.price,
+          selectedProduct.originalPrice,
+          storeDiscountPercentFor(selectedProduct.storeDiscount, config.globalDiscountPercent),
+        ),
+      });
     }
-  }, [selectedProduct, activeModal]);
+  }, [selectedProduct, activeModal, config.globalDiscountPercent]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -65,6 +74,20 @@ export function QuickViewModal() {
   if (activeModal !== "quickView" || !selectedProduct) return null;
 
   const unavailable = isProductUnavailable(selectedProduct);
+  const storePercent = storeDiscountPercentFor(
+    selectedProduct.storeDiscount,
+    config.globalDiscountPercent,
+  );
+  const salePrice = stackedUnitPrice(
+    selectedProduct.price,
+    selectedProduct.originalPrice,
+    storePercent,
+  );
+  const wasPrice = compareAtPrice(
+    selectedProduct.price,
+    selectedProduct.originalPrice,
+    storePercent,
+  );
   const statusLabel = statusLabels[selectedProduct.status];
   const activeImage =
     selectedProduct.images?.find(
@@ -74,7 +97,7 @@ export function QuickViewModal() {
   const handleBuyNow = () => {
     if (unavailable) return;
     if (!addToCart(selectedProduct.id, selectedSize || "")) return;
-    trackBeginCheckout(selectedProduct.price, 1);
+    trackBeginCheckout(selectedProduct.price > 0 ? salePrice : selectedProduct.price, 1);
     window.location.href = user ? "/checkout" : checkoutLoginHref("/checkout");
   };
 
@@ -150,12 +173,24 @@ export function QuickViewModal() {
             <h2 id="modal-product-title">{selectedProduct.title}</h2>
             <div className="modal-price-row">
               <p className="modal-price" id="modal-product-price">
-                {formatPriceOrDm(selectedProduct.price, config.currency.symbol)}
+                {selectedProduct.price > 0
+                  ? formatPrice(salePrice, config.currency.symbol)
+                  : formatPriceOrDm(selectedProduct.price, config.currency.symbol)}
+                {wasPrice ? (
+                  <span className="original-price">
+                    {formatPrice(wasPrice, config.currency.symbol)}
+                  </span>
+                ) : null}
               </p>
               <GuestDiscountLink
-                price={selectedProduct.price}
+                price={selectedProduct.price > 0 ? salePrice : selectedProduct.price}
                 symbol={config.currency.symbol}
               />
+              {storePercent > 0 && selectedProduct.price > 0 ? (
+                <span className="product-category">
+                  {dict.storeDiscount.included.replace("{percent}", String(storePercent))}
+                </span>
+              ) : null}
               <FavoriteButton productId={selectedProduct.id} variant="inline" />
             </div>
 

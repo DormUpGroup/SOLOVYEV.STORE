@@ -19,6 +19,7 @@ import { useStore } from "@/components/providers/StoreProvider";
 import { formatPrice, getProductById } from "@/lib/products";
 import { productImageSrc } from "@/lib/product-image";
 import { applyFirstOrderDiscount } from "@/lib/first-order-discount";
+import { stackedUnitPrice, storeDiscountPercentFor } from "@/lib/global-discount";
 import {
   SHIPPING_METHODS,
   shippingAmountFor,
@@ -60,9 +61,17 @@ export function CheckoutPageClient() {
     () =>
       cart.reduce((sum, item) => {
         const product = getProductById(products, item.id);
-        return sum + (product ? product.price * item.quantity : 0);
+        if (!product) return sum;
+        return (
+          sum +
+          stackedUnitPrice(
+            product.price,
+            product.originalPrice,
+            storeDiscountPercentFor(product.storeDiscount, config.globalDiscountPercent),
+          ) * item.quantity
+        );
       }, 0),
-    [cart, products],
+    [cart, products, config.globalDiscountPercent],
   );
   const discount = firstOrderDiscountEligible && productSubtotal > 0
     ? applyFirstOrderDiscount(productSubtotal)
@@ -141,8 +150,25 @@ export function CheckoutPageClient() {
                       <div className="checkout-item-meta">
                         <strong>{product.title}</strong>
                         <span>{item.size || dict.cart.oneSize}</span>
+                        {storeDiscountPercentFor(product.storeDiscount, config.globalDiscountPercent) > 0 ? (
+                          <span>
+                            {dict.storeDiscount.included.replace(
+                              "{percent}",
+                              String(storeDiscountPercentFor(product.storeDiscount, config.globalDiscountPercent)),
+                            )}
+                          </span>
+                        ) : null}
                       </div>
-                      <b>{formatPrice(product.price, config.currency.symbol)}</b>
+                      <b>
+                        {formatPrice(
+                          stackedUnitPrice(
+                            product.price,
+                            product.originalPrice,
+                            storeDiscountPercentFor(product.storeDiscount, config.globalDiscountPercent),
+                          ) * item.quantity,
+                          config.currency.symbol,
+                        )}
+                      </b>
                     </li>
                   );
                 })}

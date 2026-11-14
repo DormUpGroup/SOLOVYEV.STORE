@@ -218,6 +218,7 @@ export function AdminShell({ initialProducts }: AdminShellProps) {
               initialProducts={products}
               config={config}
               onProductsChange={setProducts}
+              onConfigChange={setConfig}
               mode={
                 tab === "made_to_order"
                   ? "made_to_order"

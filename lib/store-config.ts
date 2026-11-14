@@ -1,4 +1,5 @@
 import configData from "@/data/config.json";
+import { normalizeGlobalDiscountPercent } from "@/lib/global-discount";
 import type { StoreConfig } from "@/lib/types";
 
 export const DEFAULT_STORE_CONFIG = configData as StoreConfig;
@@ -49,5 +50,6 @@ export function normalizeStoreConfig(
         base.images?.instagramPosts ?? DEFAULT_STORE_CONFIG.images.instagramPosts,
     },
     announcements: base.announcements ?? DEFAULT_STORE_CONFIG.announcements,
+    globalDiscountPercent: normalizeGlobalDiscountPercent(base.globalDiscountPercent),
   };
 }

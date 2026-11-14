@@ -13,6 +13,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test:pricing": "node --test scripts/test-pricing.mjs",
     "clean": "node scripts/clean.mjs",
     "import:instagram": "node scripts/import-instagram-products.mjs from-raw data/instagram-raw.json && node scripts/import-instagram-products.mjs merge",
     "import:brand-logos": "node scripts/download-brand-logos.mjs",

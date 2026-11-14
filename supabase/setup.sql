@@ -719,6 +719,30 @@ drop function if exists create_whatsapp_order(jsonb, text, text);
 drop function if exists create_whatsapp_order(jsonb, text, text, text, numeric);
 drop function if exists create_checkout_order(jsonb, text, text, text, numeric);
 
+-- Must match stackedUnitPrice() in lib/global-discount.ts.
+alter table products
+  add column if not exists store_discount boolean not null default false;
+
+create or replace function stacked_unit_price(
+  p_price numeric,
+  p_original numeric,
+  p_global numeric
+) returns numeric
+language sql
+immutable
+parallel safe
+as $$
+  select case
+    when coalesce(p_price, 0) <= 0 or coalesce(p_global, 0) <= 0 then greatest(coalesce(p_price, 0), 0)
+    when p_original is not null and p_original > p_price then
+      greatest(0, round((p_price * 100 - p_original * least(p_global, 100)) / 100, 0))
+    else
+      greatest(0, round(p_price * (100 - least(p_global, 100)) / 100, 0))
+  end;
+$$;
+
+revoke all on function stacked_unit_price(numeric, numeric, numeric) from public;
+
 create or replace function create_checkout_order(
   p_items jsonb,
   p_currency_code text,
@@ -748,6 +772,7 @@ declare
   v_has_prior boolean;
   v_shipping_method text := coalesce(nullif(trim(p_shipping_method), ''), 'pickup');
   v_shipping_amount numeric := greatest(coalesce(p_shipping_amount, 0), 0);
+  v_global numeric := 0;
 begin
   if v_user_id is null then raise exception 'Authentication required'; end if;
   if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) not between 1 and 50 then
@@ -758,6 +783,18 @@ begin
   end if;
 
   perform pg_advisory_xact_lock(hashtext(v_user_id::text));
+
+  select least(100, greatest(0, round(coalesce(
+    case
+      when coalesce(data->>'globalDiscountPercent', '') ~ '^[0-9]+(\.[0-9]+)?$'
+      then (data->>'globalDiscountPercent')::numeric
+      else 0
+    end
+  , 0), 0)))
+  into v_global
+  from store_config
+  where id = 1;
+  v_global := coalesce(v_global, 0);
 
   select exists (
     select 1 from orders
@@ -770,7 +807,13 @@ begin
       )
   ) into v_has_prior;
 
-  select count(*), coalesce(sum(p.price * i.quantity), 0)
+  select count(*), coalesce(sum(
+    stacked_unit_price(
+      p.price,
+      p.original_price,
+      case when p.store_discount then v_global else 0 end
+    ) * i.quantity
+  ), 0)
     into v_item_count, v_gross
   from jsonb_to_recordset(p_items) as i(product_id bigint, size text, quantity int)
   join products p on p.id = i.product_id
@@ -794,7 +837,13 @@ begin
     v_subtotal, v_discount_percent, v_discount_amount, v_shipping_method, v_shipping_amount
   );
   insert into order_items (order_id, product_id, product_title, product_slug, product_image, size, quantity, unit_price)
-  select v_order_id, p.id, p.title, p.slug, p.img, coalesce(i.size, ''), i.quantity, p.price
+  select
+    v_order_id, p.id, p.title, p.slug, p.img, coalesce(i.size, ''), i.quantity,
+    stacked_unit_price(
+      p.price,
+      p.original_price,
+      case when p.store_discount then v_global else 0 end
+    )
   from jsonb_to_recordset(p_items) as i(product_id bigint, size text, quantity int)
   join products p on p.id = i.product_id;
   return query select v_order_id, v_order_ref, v_subtotal, v_discount_percent, v_discount_amount,

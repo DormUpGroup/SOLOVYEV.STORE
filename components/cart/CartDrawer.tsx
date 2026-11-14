@@ -16,6 +16,7 @@ import { lockBodyScroll, unlockBodyScroll } from "@/lib/scroll-lock";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { checkoutLoginHref } from "@/lib/customer-auth";
 import { applyFirstOrderDiscount } from "@/lib/first-order-discount";
+import { stackedUnitPrice, storeDiscountPercentFor } from "@/lib/global-discount";
 import { GuestDiscountLink } from "@/components/promo/GuestDiscountLink";
 
 export function CartDrawer() {
@@ -33,9 +34,17 @@ export function CartDrawer() {
   const subtotal = useMemo(() => {
     return cart.reduce((sum, item) => {
       const product = getProductById(products, item.id);
-      return sum + (product ? product.price * item.quantity : 0);
+      if (!product) return sum;
+      return (
+        sum +
+        stackedUnitPrice(
+          product.price,
+          product.originalPrice,
+          storeDiscountPercentFor(product.storeDiscount, config.globalDiscountPercent),
+        ) * item.quantity
+      );
     }, 0);
-  }, [cart, products]);
+  }, [cart, products, config.globalDiscountPercent]);
 
   const discount = firstOrderDiscountEligible && subtotal > 0
     ? applyFirstOrderDiscount(subtotal)
@@ -134,9 +143,28 @@ export function CartDrawer() {
                       {cartText.size}: {item.size || cartText.oneSize}
                     </p>
                     <div className="cart-item-price">
-                      {formatPrice(product.price, config.currency.symbol)}
+                      {formatPrice(
+                        stackedUnitPrice(
+                          product.price,
+                          product.originalPrice,
+                          storeDiscountPercentFor(product.storeDiscount, config.globalDiscountPercent),
+                        ),
+                        config.currency.symbol,
+                      )}
+                      {product.storeDiscount && storeDiscountPercentFor(product.storeDiscount, config.globalDiscountPercent) > 0 ? (
+                        <span className="product-category">
+                          {dict.storeDiscount.included.replace(
+                            "{percent}",
+                            String(storeDiscountPercentFor(product.storeDiscount, config.globalDiscountPercent)),
+                          )}
+                        </span>
+                      ) : null}
                       <GuestDiscountLink
-                        price={product.price}
+                        price={stackedUnitPrice(
+                          product.price,
+                          product.originalPrice,
+                          storeDiscountPercentFor(product.storeDiscount, config.globalDiscountPercent),
+                        )}
                         symbol={config.currency.symbol}
                       />
                     </div>

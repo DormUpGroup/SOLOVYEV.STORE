@@ -15,6 +15,7 @@ import { ProductImageLoupe } from "@/components/ui/ProductImageLoupe";
 import type { Product } from "@/lib/types";
 import { FavoriteButton } from "@/components/catalog/FavoriteButton";
 import { GuestDiscountLink } from "@/components/promo/GuestDiscountLink";
+import { compareAtPrice, stackedUnitPrice, storeDiscountPercentFor } from "@/lib/global-discount";
 
 interface ProductCardProps {
   product: Product;
@@ -46,6 +47,9 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
   const { openQuickView } = useUI();
   const { dict } = useI18n();
   const sym = config.currency.symbol;
+  const storePercent = storeDiscountPercentFor(product.storeDiscount, config.globalDiscountPercent);
+  const salePrice = stackedUnitPrice(product.price, product.originalPrice, storePercent);
+  const wasPrice = compareAtPrice(product.price, product.originalPrice, storePercent);
   const unavailable = isProductUnavailable(product);
   const statusLabel = getStatusLabel(product.status, dict.product);
   const categoryLabel = dict.categories[product.category];
@@ -88,14 +92,21 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
         <div className="product-footer">
           <div className="product-price-block">
             <Link href={href} className="product-price-main">
-              <span className="product-price">{formatPriceOrDm(product.price, sym)}</span>
-              {product.originalPrice ? (
+              <span className="product-price">
+                {product.price > 0 ? formatPrice(salePrice, sym) : formatPriceOrDm(product.price, sym)}
+              </span>
+              {wasPrice ? (
                 <span className="original-price">
-                  {formatPrice(product.originalPrice, sym)}
+                  {formatPrice(wasPrice, sym)}
                 </span>
               ) : null}
             </Link>
-            <GuestDiscountLink price={product.price} symbol={sym} />
+            <GuestDiscountLink price={product.price > 0 ? salePrice : product.price} symbol={sym} />
+            {storePercent > 0 && product.price > 0 ? (
+              <span className="product-category">
+                {dict.storeDiscount.included.replace("{percent}", String(storePercent))}
+              </span>
+            ) : null}
           </div>
           <button
             type="button"

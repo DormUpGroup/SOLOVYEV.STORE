@@ -617,6 +617,9 @@ export const ru: Dictionary = {
       tagline: "Resale-маркетплейс Израиля · демо",
     },
   },
+  storeDiscount: {
+    included: "Включена общая скидка {percent}%",
+  },
   checkout: {
     title: "ОПЛАТА.",
     empty: "Корзина пуста.",
