@@ -4,9 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Product, ProductImage, ProductStatus, StoreConfig } from "@/lib/types";
 import { normalizePendingRotate } from "@/lib/image-crop";
+import {
+  formatPublicationTime,
+  isScheduledPublication,
+  parseLocalPublicationInput,
+} from "@/lib/product-publication";
 import { ProductList } from "./ProductList";
 import { GlobalDiscountBar } from "./GlobalDiscountBar";
-import { ProductForm, emptyFormProduct, type FormProduct } from "./ProductForm";
+import { ProductForm, emptyFormProduct, type FormProduct, type PublicationEdit } from "./ProductForm";
 import type { TempImage } from "./ImageManager";
 
 function productToTempImages(product: Product | FormProduct): TempImage[] {
@@ -52,7 +57,13 @@ export function AdminClient({
 }: AdminClientProps) {
   const [products, setProducts] = useState(initialProducts);
   const [storeConfig, setStoreConfig] = useState(config);
-  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [discountIds, setDiscountIds] = useState<number[]>([]);
+  const [publicationIds, setPublicationIds] = useState<number[]>([]);
+  const [selectionPurpose, setSelectionPurpose] = useState<"discount" | "publication">("discount");
+  const [bulkScheduleTime, setBulkScheduleTime] = useState<string | null>(null);
+  const [isBulkBusy, setIsBulkBusy] = useState(false);
+  const selectedIds = selectionPurpose === "publication" ? publicationIds : discountIds;
+  const setSelectedIds = selectionPurpose === "publication" ? setPublicationIds : setDiscountIds;
   const storeDiscountKey = products
     .filter((product) => product.storeDiscount)
     .map((product) => product.id)
@@ -64,7 +75,7 @@ export function AdminClient({
   }, [config]);
 
   useEffect(() => {
-    setSelectedIds(products.filter((product) => product.storeDiscount).map((product) => product.id));
+    setDiscountIds(products.filter((product) => product.storeDiscount).map((product) => product.id));
   }, [storeDiscountKey]);
 
   // Keep in sync when parent Refresh / router.refresh() passes a new list.
@@ -81,6 +92,7 @@ export function AdminClient({
   };
   const [formProduct, setFormProduct] = useState<FormProduct | null>(null);
   const [formImages, setFormImages] = useState<TempImage[]>([]);
+  const [publicationEdit, setPublicationEdit] = useState<PublicationEdit | null>(null);
   const [isFormDirty, setIsFormDirty] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
@@ -112,17 +124,14 @@ export function AdminClient({
       (p) => p.status !== "made_to_order" && p.status !== "brand_new",
     );
   }, [products, mode]);
+  const publicationSelection = visibleProducts.filter((product) => publicationIds.includes(product.id));
+  const defaultStatus = mode === "catalog" ? "available" : mode;
 
   const openAdd = () => {
     if (isFormDirty && !confirm("Discard unsaved changes?")) return;
-    const defaultStatus: ProductStatus =
-      mode === "made_to_order"
-        ? "made_to_order"
-        : mode === "brand_new"
-          ? "brand_new"
-          : "available";
     setFormProduct(emptyFormProduct(defaultStatus));
     setFormImages([]);
+    setPublicationEdit(null);
     originalImageIdsRef.current = [];
     setIsFormDirty(false);
     setSlugError("");
@@ -133,6 +142,7 @@ export function AdminClient({
     if (isFormDirty && !confirm("Discard unsaved changes?")) return;
     setFormProduct({ ...product });
     setFormImages(productToTempImages(product));
+    setPublicationEdit(null);
     originalImageIdsRef.current = (product.images ?? []).map((img) => img.id);
     setIsFormDirty(false);
     setSlugError("");
@@ -143,6 +153,7 @@ export function AdminClient({
     if (isFormDirty && !confirm("Discard unsaved changes?")) return;
     setFormProduct(null);
     setFormImages([]);
+    setPublicationEdit(null);
     originalImageIdsRef.current = [];
     setIsFormDirty(false);
     setSlugError("");
@@ -168,13 +179,28 @@ export function AdminClient({
     if (formProduct?.id === id) {
       setFormProduct(json.product);
       setFormImages(productToTempImages(json.product));
+      setPublicationEdit(null);
       originalImageIdsRef.current = (json.product.images ?? []).map((img) => img.id);
       setIsFormDirty(false);
     }
   }, [formProduct?.id, isFormDirty]);
 
   const handleSave = async () => {
-    if (!formProduct) return;
+    if (!formProduct || isBusy || isBulkBusy) return;
+    let publishAt: string | null | undefined;
+    if (formProduct.status !== "draft" && publicationEdit?.mode === "schedule") {
+      const time = parseLocalPublicationInput(publicationEdit.localTime);
+      if (!time || !isScheduledPublication(time)) {
+        flash("Choose a valid future publication time.", false);
+        return;
+      }
+      if (!confirm(`Schedule this product for ${formatPublicationTime(time)}?`)) return;
+      publishAt = time;
+    } else if (formProduct.status !== "draft" && publicationEdit?.mode === "now") {
+      if (!confirm("Publish this product now?")) return;
+      publishAt = null;
+    }
+
     setIsBusy(true);
     setSlugError("");
     try {
@@ -194,6 +220,7 @@ export function AdminClient({
         condition: formProduct.condition,
         description: formProduct.description,
         status: formProduct.status,
+        publishAt,
         sold: formProduct.status === "sold",
         instagramUrl: formProduct.instagramUrl,
         sortOrder: formProduct.sortOrder,
@@ -234,13 +261,66 @@ export function AdminClient({
         originalImageIdsRef.current = (json.product.images ?? []).map((img) => img.id);
       }
       setIsFormDirty(false);
+      setPublicationEdit(null);
       setHighlightedId(json.product.id);
       setTimeout(() => setHighlightedId(null), 2200);
-      flash("Product saved — live on site");
+      const time = json.product.publishAt;
+      flash(json.product.status === "draft"
+        ? "Draft saved"
+        : time && isScheduledPublication(time)
+          ? `Product scheduled for ${formatPublicationTime(time)}`
+          : "Product saved — live on site");
     } catch (err) {
       flash(err instanceof Error ? err.message : "Save failed", false);
     } finally {
       setIsBusy(false);
+    }
+  };
+
+  const publishSelection = async (schedule: boolean) => {
+    const ids = publicationSelection.map((product) => product.id);
+    if (ids.length === 0 || isBulkBusy || isBusy) return;
+    if (formProduct && ids.includes(formProduct.id) && isFormDirty) {
+      flash("Save or close the selected product’s editor before changing its publication time.", false);
+      return;
+    }
+
+    const publishAt = schedule ? parseLocalPublicationInput(bulkScheduleTime ?? "") : null;
+    if (schedule && (!publishAt || !isScheduledPublication(publishAt))) {
+      flash("Choose a valid future publication time.", false);
+      return;
+    }
+    const items = `${ids.length} ${ids.length === 1 ? "product" : "products"}`;
+    if (!confirm(publishAt
+      ? `Schedule ${items} for ${formatPublicationTime(publishAt)}?`
+      : `Publish ${items} now?`)) return;
+
+    setIsBulkBusy(true);
+    try {
+      const res = await fetch("/api/admin/products/schedule", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids, publishAt, draftStatus: defaultStatus }),
+      });
+      const result = await res.json().catch(() => null) as {
+        products?: Array<Pick<Product, "id" | "publishAt" | "updatedAt"> & { status: ProductStatus }>;
+        error?: string;
+      } | null;
+      if (!res.ok || !result?.products) throw new Error(result?.error ?? "Publication update failed");
+      const updates = new Map(result.products.map((product) => [product.id, product]));
+      updateProducts((current) =>
+        current.map((p) => updates.has(p.id) ? { ...p, ...updates.get(p.id) } : p),
+      );
+      setFormProduct((current) =>
+        current && updates.has(current.id) ? { ...current, ...updates.get(current.id) } : current,
+      );
+      setPublicationIds((current) => current.filter((id) => !updates.has(id)));
+      setBulkScheduleTime(null);
+      flash(publishAt ? `Scheduled ${items} for ${formatPublicationTime(publishAt)}` : `Published ${items}`);
+    } catch (error) {
+      flash(error instanceof Error ? error.message : "Publication update failed", false);
+    } finally {
+      setIsBulkBusy(false);
     }
   };
 
@@ -256,6 +336,7 @@ export function AdminClient({
       flash("Delete failed", false);
       return;
     }
+    setPublicationIds((ids) => ids.filter((item) => item !== id));
     await publishSite();
     flash("Product deleted — live on site");
   };
@@ -415,9 +496,18 @@ export function AdminClient({
         config={storeConfig}
         images={formImages}
         slugError={slugError}
-        isBusy={isBusy}
+        isBusy={isBusy || isBulkBusy}
         onChange={(p) => {
           setFormProduct(p);
+          if (p.status === "draft") setPublicationEdit(null);
+          if (formProduct.status === "draft" && p.status !== "draft") {
+            setPublicationEdit({ mode: "now", localTime: "" });
+          }
+          setIsFormDirty(true);
+        }}
+        publicationEdit={publicationEdit}
+        onPublicationChange={(edit) => {
+          setPublicationEdit(edit);
           setIsFormDirty(true);
         }}
         onImagesChange={(imgs) => {
@@ -454,10 +544,31 @@ export function AdminClient({
         </p>
       ) : null}
 
-      <GlobalDiscountBar
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm text-admin-muted">Select products for:</span>
+        <button
+          type="button"
+          className={`admin-btn ${selectionPurpose === "discount" ? "admin-btn-primary" : ""}`}
+          aria-pressed={selectionPurpose === "discount"}
+          disabled={isBulkBusy}
+          onClick={() => setSelectionPurpose("discount")}
+        >
+          Store discount
+        </button>
+        <button
+          type="button"
+          className={`admin-btn ${selectionPurpose === "publication" ? "admin-btn-primary" : ""}`}
+          aria-pressed={selectionPurpose === "publication"}
+          onClick={() => setSelectionPurpose("publication")}
+        >
+          Publication
+        </button>
+      </div>
+
+      {selectionPurpose === "discount" ? <GlobalDiscountBar
         config={storeConfig}
         products={products}
-        selectedIds={selectedIds}
+        selectedIds={discountIds}
         onSaved={(next, productIds) => {
           setStoreConfig(next);
           onConfigChange?.(next);
@@ -465,19 +576,52 @@ export function AdminClient({
           updateProducts((current) =>
             current.map((product) => ({ ...product, storeDiscount: chosen.has(product.id) })),
           );
-          setSelectedIds(productIds);
+          setDiscountIds(productIds);
           flash(
             next.globalDiscountPercent
               ? `Store discount ${next.globalDiscountPercent}% is on for ${productIds.length} products`
               : "Store discount removed. Product discounts are unchanged",
           );
         }}
-      />
+      /> : (
+        <div className="admin-card flex flex-wrap items-end gap-3 px-4 py-3">
+          <p className="flex-1 text-sm text-admin-muted">
+            {publicationSelection.length} selected for publication in this section.
+          </p>
+          <button type="button" className="admin-btn" disabled={!publicationSelection.length || isBulkBusy || isBusy}
+            onClick={() => void publishSelection(false)}>
+            Publish now
+          </button>
+          {bulkScheduleTime === null ? (
+            <button type="button" className="admin-btn admin-btn-primary" disabled={!publicationSelection.length || isBulkBusy || isBusy}
+              onClick={() => setBulkScheduleTime("")}>
+              Schedule…
+            </button>
+          ) : (
+            <>
+              <label className="text-xs text-admin-muted">
+                Date and time ({Intl.DateTimeFormat().resolvedOptions().timeZone})
+                <input type="datetime-local" className="admin-input mt-1" value={bulkScheduleTime}
+                  disabled={isBulkBusy} onChange={(e) => setBulkScheduleTime(e.target.value)} />
+              </label>
+              <button type="button" className="admin-btn" disabled={isBulkBusy} onClick={() => setBulkScheduleTime(null)}>
+                Cancel
+              </button>
+              <button type="button" className="admin-btn admin-btn-primary"
+                disabled={!publicationSelection.length || !bulkScheduleTime || isBulkBusy || isBusy}
+                onClick={() => void publishSelection(true)}>
+                {isBulkBusy ? "Saving…" : "Schedule selected"}
+              </button>
+            </>
+          )}
+        </div>
+      )}
 
       <ProductList
         products={visibleProducts}
         globalDiscountPercent={storeConfig?.globalDiscountPercent ?? 0}
         selectedIds={selectedIds}
+        selectionDisabled={isBulkBusy}
         onToggleSelect={(id) =>
           setSelectedIds((current) =>
             current.includes(id) ? current.filter((item) => item !== id) : [...current, id],

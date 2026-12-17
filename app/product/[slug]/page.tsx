@@ -3,11 +3,10 @@ import { notFound } from "next/navigation";
 import {
   formatPrice,
   formatPriceOrDm,
-  getProductBySlug,
   isProductUnavailable,
 } from "@/lib/products";
 import { absoluteProductImageUrl } from "@/lib/product-image";
-import { getConfig, getProductBySlugFromStore, getProducts } from "@/lib/data/store";
+import { getConfig, getProductBySlugFromStore } from "@/lib/data/store";
 import { ProductPageClient } from "@/components/product/ProductPageClient";
 import { ProductPageDetails } from "@/components/product/ProductPageDetails";
 import { safeJsonLd } from "@/lib/safe-json-ld";
@@ -17,15 +16,12 @@ interface PageProps {
   params: Promise<{ slug: string }>;
 }
 
-export async function generateStaticParams() {
-  const products = await getProducts();
-  return products.map((product) => ({ slug: product.slug }));
-}
+// A 404 before publication must not get cached beyond the publication time.
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const products = await getProducts();
-  const product = getProductBySlug(products, slug);
+  const product = await getProductBySlugFromStore(slug);
   if (!product) return {};
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://solovyev.store";

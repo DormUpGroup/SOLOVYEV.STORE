@@ -20,7 +20,6 @@ loadEnvFile(".env");
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PRODUCTS_PATH = path.join(root, "data", "products.json");
-const PUBLIC_PRODUCTS_PATH = path.join(root, "public", "data", "products.json");
 const BUCKET = "product-images";
 
 const NEW_DROP_SLUGS = new Set([
@@ -102,8 +101,6 @@ function toRow(p, uploadedImageUrl) {
 function writeProductsJson(products) {
   const json = `${JSON.stringify(products, null, 2)}\n`;
   fs.writeFileSync(PRODUCTS_PATH, json);
-  fs.mkdirSync(path.dirname(PUBLIC_PRODUCTS_PATH), { recursive: true });
-  fs.writeFileSync(PUBLIC_PRODUCTS_PATH, json);
 }
 
 async function importCatalog() {

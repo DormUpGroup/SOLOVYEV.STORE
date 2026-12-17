@@ -1,7 +1,9 @@
 import { unstable_cache } from "next/cache";
+import { cache } from "react";
 import productsData from "@/data/products.json";
 import type { Product } from "@/lib/types";
 import { isBrandNewProduct } from "@/lib/products";
+import { isScheduledPublication } from "@/lib/product-publication";
 import { inferClothingType } from "@/lib/clothing-types";
 import { fetchProductsForPublic, fetchProductBySlug, fetchMadeToOrderProducts, fetchBrandNewProducts } from "@/lib/supabase-products";
 import { isSupabaseConfigured, hasSupabaseServiceRole } from "@/lib/supabase";
@@ -17,7 +19,9 @@ function withClothingType(product: Product): Product {
 }
 
 function jsonFallbackProducts(): Product[] {
-  return (productsData as Product[]).filter((p) => p.source === "instagram").map(withClothingType);
+  return (productsData as Product[])
+    .filter((p) => p.source === "instagram" && p.status !== "draft" && !isScheduledPublication(p.publishAt))
+    .map(withClothingType);
 }
 
 async function fetchProductsCached(): Promise<Product[]> {
@@ -25,11 +29,11 @@ async function fetchProductsCached(): Promise<Product[]> {
     console.warn("[store] SUPABASE_SERVICE_ROLE_KEY missing — serving JSON fallback for products");
     return jsonFallbackProducts();
   }
-  const products = await fetchProductsForPublic();
-  return products.length ? products : jsonFallbackProducts();
+  // An empty result can mean every product is hidden. Do not revive seed copies.
+  return fetchProductsForPublic();
 }
 
-export const getProducts = unstable_cache(fetchProductsCached, ["store-products"], {
+export const getProducts = unstable_cache(fetchProductsCached, ["store-public-products"], {
   tags: [STORE_TAG],
   revalidate: 60,
 });
@@ -39,34 +43,24 @@ export const getMadeToOrderProducts = unstable_cache(
     if (!isSupabaseConfigured() || !hasSupabaseServiceRole()) return [];
     return fetchMadeToOrderProducts();
   },
-  ["store-made-to-order"],
+  ["store-public-made-to-order"],
   { tags: [STORE_TAG], revalidate: 60 },
 );
-
-function jsonFallbackBrandNewProducts(): Product[] {
-  return (productsData as Product[])
-    .filter((p) => p.source === "instagram")
-    .map(withClothingType)
-    .filter(isBrandNewProduct);
-}
 
 export const getBrandNewProducts = unstable_cache(
   async () => {
     if (!isSupabaseConfigured() || !hasSupabaseServiceRole()) {
-      return jsonFallbackBrandNewProducts();
+      return jsonFallbackProducts().filter(isBrandNewProduct);
     }
-    const products = await fetchBrandNewProducts();
-    return products.length ? products : jsonFallbackBrandNewProducts();
+    return fetchBrandNewProducts();
   },
-  ["store-brand-new"],
+  ["store-public-brand-new"],
   { tags: [STORE_TAG], revalidate: 60 },
 );
 
-export async function getProductBySlugFromStore(slug: string): Promise<Product | undefined> {
+export const getProductBySlugFromStore = cache(async (slug: string): Promise<Product | undefined> => {
   if (isSupabaseConfigured() && hasSupabaseServiceRole()) {
-    const product = await fetchProductBySlug(slug);
-    if (product) return product;
+    return (await fetchProductBySlug(slug)) ?? undefined;
   }
-  const products = await getProducts();
-  return products.find((p) => p.slug === slug);
-}
+  return jsonFallbackProducts().find((p) => p.slug === slug);
+});

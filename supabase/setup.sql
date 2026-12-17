@@ -25,6 +25,8 @@ create table if not exists products (
   updated_at timestamptz not null default now()
 );
 
+alter table products add column if not exists publish_at timestamptz;
+
 create index if not exists products_status_idx on products (status);
 create index if not exists products_category_idx on products (category);
 create index if not exists products_instagram_shortcode_idx on products (instagram_shortcode);
@@ -84,7 +86,10 @@ alter table analytics_events enable row level security;
 drop policy if exists "Public read products" on products;
 create policy "Public read products" on products
   for select
-  using (status is distinct from 'draft');
+  using (
+    status is distinct from 'draft'
+    and (publish_at is null or publish_at <= now())
+  );
 
 drop policy if exists "Public read faq" on faq_items;
 create policy "Public read faq" on faq_items for select using (true);
@@ -155,6 +160,7 @@ create policy "Public read product_images" on product_images
       from products p
       where p.id = product_images.product_id
         and p.status is distinct from 'draft'
+        and (p.publish_at is null or p.publish_at <= now())
     )
   );
 
@@ -743,6 +749,44 @@ $$;
 
 revoke all on function stacked_unit_price(numeric, numeric, numeric) from public;
 
+-- Keep the publication RPC in sync with 019_product_publish_at.sql.
+create or replace function public.set_product_publication(
+  p_ids bigint[],
+  p_publish_at timestamptz,
+  p_draft_status text
+)
+returns jsonb
+language plpgsql set search_path = public as $$
+declare
+  v_rows jsonb;
+begin
+  if coalesce(cardinality(p_ids), 0) = 0
+    or p_draft_status is null or p_draft_status not in ('available', 'made_to_order', 'brand_new') then
+    raise exception 'Invalid publication selection' using errcode = '22023';
+  end if;
+  if p_publish_at is not null and (not isfinite(p_publish_at) or p_publish_at <= now()) then
+    raise exception 'Choose a future publication time' using errcode = '22023';
+  end if;
+
+  with updated as (
+    update products p
+    set publish_at = p_publish_at,
+        status = case when p.status = 'draft' then p_draft_status else p.status end
+    where p.id = any(p_ids)
+    returning p.id, p.status, p.publish_at, p.updated_at
+  )
+  select coalesce(jsonb_agg(to_jsonb(updated)), '[]'::jsonb) into v_rows
+  from updated;
+  if jsonb_array_length(v_rows) <> cardinality(p_ids) then
+    raise exception 'Some selected products no longer exist' using errcode = 'P0002';
+  end if;
+  return v_rows;
+end;
+$$;
+
+revoke all on function public.set_product_publication(bigint[], timestamptz, text) from public, anon, authenticated;
+grant execute on function public.set_product_publication(bigint[], timestamptz, text) to service_role;
+
 create or replace function create_checkout_order(
   p_items jsonb,
   p_currency_code text,
@@ -817,7 +861,9 @@ begin
     into v_item_count, v_gross
   from jsonb_to_recordset(p_items) as i(product_id bigint, size text, quantity int)
   join products p on p.id = i.product_id
-  where i.quantity between 1 and 99 and p.status not in ('sold', 'reserved', 'draft');
+  where i.quantity between 1 and 99
+    and p.status not in ('sold', 'reserved', 'draft')
+    and (p.publish_at is null or p.publish_at <= now());
   if v_item_count <> jsonb_array_length(p_items) or v_gross is null then
     raise exception 'Cart contains unavailable products';
   end if;
@@ -845,7 +891,14 @@ begin
       case when p.store_discount then v_global else 0 end
     )
   from jsonb_to_recordset(p_items) as i(product_id bigint, size text, quantity int)
-  join products p on p.id = i.product_id;
+  join products p on p.id = i.product_id
+  where p.status not in ('sold', 'reserved', 'draft')
+    and (p.publish_at is null or p.publish_at <= now());
+  get diagnostics v_item_count = row_count;
+  if v_item_count <> jsonb_array_length(p_items) then
+    raise exception 'Cart contains unavailable products';
+  end if;
+
   return query select v_order_id, v_order_ref, v_subtotal, v_discount_percent, v_discount_amount,
     v_shipping_amount, v_shipping_method;
 end;

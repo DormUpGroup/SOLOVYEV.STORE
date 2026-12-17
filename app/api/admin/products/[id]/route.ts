@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { revalidateStore } from "@/lib/admin-api";
+import { isValidPublicationTime } from "@/lib/product-publication";
 import {
   deleteProduct,
   fetchProductById,
@@ -27,6 +28,7 @@ type PutBody = {
   condition?: string;
   description?: string;
   status?: ProductStatus;
+  publishAt?: string | null;
   sold?: boolean;
   instagramUrl?: string;
   sortOrder?: number;
@@ -68,6 +70,9 @@ export async function PUT(request: Request, context: RouteContext) {
   }
   if (body.status && !validateStatus(body.status)) {
     return NextResponse.json({ error: "Invalid status" }, { status: 400 });
+  }
+  if (body.publishAt !== undefined && !isValidPublicationTime(body.publishAt)) {
+    return NextResponse.json({ error: "Choose a valid future publication time" }, { status: 400 });
   }
 
   let product;

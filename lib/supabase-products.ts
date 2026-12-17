@@ -20,6 +20,7 @@ type DbProduct = {
   sizes: string[];
   img: string;
   status: string;
+  publish_at: string | null;
   sold: boolean | null;
   description: string | null;
   instagram_url: string | null;
@@ -96,6 +97,7 @@ function mapProduct(row: DbProduct, images: ProductImage[] = []): Product {
     img: primaryImg,
     images: sorted,
     status: row.status as Product["status"],
+    publishAt: row.publish_at ?? null,
     sold: row.sold ?? undefined,
     description: row.description ?? undefined,
     instagramUrl: row.instagram_url ?? undefined,
@@ -149,6 +151,9 @@ export function productToDbRow(
     sizes: p.sizes ?? [],
     img,
     status: p.status ?? "available",
+    ...(p.status === "draft"
+      ? { publish_at: null }
+      : p.publishAt !== undefined ? { publish_at: p.publishAt } : {}),
     sold: p.sold ?? false,
     description: p.description ?? null,
     instagram_url: p.instagramUrl ?? null,
@@ -182,13 +187,19 @@ export function validateStatus(status: string): status is ProductStatus {
   return STATUSES.includes(status as ProductStatus);
 }
 
+// The service client bypasses RLS. Start every public product read here.
+function publicProductQuery() {
+  return getSupabaseAdmin()
+    .from("products")
+    .select("*")
+    .neq("status", "draft")
+    .or(`publish_at.is.null,publish_at.lte.${new Date().toISOString()}`);
+}
+
 export async function fetchProductsForPublic(): Promise<Product[]> {
   if (!isSupabaseConfigured() || !hasSupabaseServiceRole()) return [];
 
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from("products")
-    .select("*")
+  const { data, error } = await publicProductQuery()
     .in("status", PUBLIC_CATALOG_STATUSES)
     .order("sort_order", { ascending: true })
     .order("id", { ascending: true });
@@ -205,10 +216,7 @@ export async function fetchNewProductsForHome(limit = 8): Promise<Product[]> {
 export async function fetchMadeToOrderProducts(): Promise<Product[]> {
   if (!isSupabaseConfigured() || !hasSupabaseServiceRole()) return [];
 
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from("products")
-    .select("*")
+  const { data, error } = await publicProductQuery()
     .eq("status", "made_to_order")
     .order("sort_order", { ascending: true })
     .order("id", { ascending: true });
@@ -220,11 +228,8 @@ export async function fetchMadeToOrderProducts(): Promise<Product[]> {
 export async function fetchBrandNewProducts(): Promise<Product[]> {
   if (!isSupabaseConfigured() || !hasSupabaseServiceRole()) return [];
 
-  const supabase = getSupabaseAdmin();
   const [byStatusResult, publicProducts] = await Promise.all([
-    supabase
-      .from("products")
-      .select("*")
+    publicProductQuery()
       .eq("status", "brand_new")
       .order("sort_order", { ascending: true })
       .order("id", { ascending: true }),
@@ -270,12 +275,8 @@ export async function fetchProductById(id: number): Promise<Product | null> {
 }
 
 export async function fetchProductBySlug(slug: string): Promise<Product | null> {
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
-    .from("products")
-    .select("*")
+  const { data, error } = await publicProductQuery()
     .eq("slug", slug)
-    .neq("status", "draft")
     .maybeSingle();
   if (error || !data) return null;
   const [product] = await attachImages([data as DbProduct]);
@@ -307,6 +308,7 @@ export type CreateProductInput = {
   condition?: string;
   description?: string;
   status?: ProductStatus;
+  publishAt?: string | null;
   sold?: boolean;
   instagramUrl?: string;
   sortOrder?: number;
@@ -340,6 +342,7 @@ export async function createProduct(input: CreateProductInput): Promise<Product>
       condition: input.condition,
       description: input.description,
       status: input.status,
+      publishAt: input.publishAt,
       sold: input.sold,
       instagramUrl: input.instagramUrl,
       sortOrder: input.sortOrder,
@@ -414,6 +417,7 @@ export async function updateProduct(id: number, input: UpdateProductInput): Prom
     condition: input.condition ?? existing.condition,
     description: input.description ?? existing.description,
     status: input.status ?? existing.status,
+    publishAt: input.publishAt,
     sold: input.sold ?? existing.sold,
     instagramUrl: input.instagramUrl ?? existing.instagramUrl,
     sortOrder: input.sortOrder ?? existing.sortOrder,
@@ -478,6 +482,25 @@ export async function updateProduct(id: number, input: UpdateProductInput): Prom
   const updated = await fetchProductById(id);
   if (!updated) throw new Error("Failed to fetch updated product");
   return updated;
+}
+
+export async function setProductPublication(
+  ids: number[],
+  publishAt: string | null,
+  draftStatus: "available" | "made_to_order" | "brand_new",
+): Promise<Array<Pick<Product, "id" | "status" | "publishAt" | "updatedAt">>> {
+  const { data, error } = await getSupabaseAdmin().rpc("set_product_publication", {
+    p_ids: ids,
+    p_publish_at: publishAt,
+    p_draft_status: draftStatus,
+  });
+  if (error) throw error;
+  return (data as Pick<DbProduct, "id" | "status" | "publish_at" | "updated_at">[]).map((row) => ({
+    id: row.id,
+    status: row.status as ProductStatus,
+    publishAt: row.publish_at,
+    updatedAt: row.updated_at,
+  }));
 }
 
 export async function deleteProduct(id: number): Promise<void> {

@@ -1,4 +1,5 @@
 import brandLogosData from "@/data/brand-logos.json";
+import { isScheduledPublication } from "./product-publication";
 import type {
   ActiveFilters,
   Product,
@@ -33,7 +34,7 @@ export function getProductById(
 export function isProductUnavailable(product: Product): boolean {
   if (product.sold === true) return true;
   if (product.status === "sold" || product.status === "reserved") return true;
-  if (product.status === "draft") return true;
+  if (product.status === "draft" || isScheduledPublication(product.publishAt)) return true;
   // Made-to-order / brand-new: inquire via WhatsApp — sizes optional
   if (product.status === "made_to_order" || product.status === "brand_new") {
     return false;

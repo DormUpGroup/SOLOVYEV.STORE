@@ -76,6 +76,8 @@ export interface Product {
   img: string;
   images?: ProductImage[];
   status: ProductStatus;
+  /** UTC timestamp before which this item is not public; null means no delay. */
+  publishAt?: string | null;
   sold?: boolean;
   description?: string;
   instagramUrl?: string;

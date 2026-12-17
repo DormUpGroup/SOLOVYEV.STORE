@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   DndContext,
   closestCenter,
@@ -22,6 +22,7 @@ import { GripVertical, Plus } from "lucide-react";
 import type { Product, ProductCategory } from "@/lib/types";
 import { AdminProductImage } from "@/lib/admin-images";
 import { stackedUnitPrice, storeDiscountPercentFor } from "@/lib/global-discount";
+import { formatPublicationTime, isScheduledPublication } from "@/lib/product-publication";
 
 const STATUS_LABELS: Record<Product["status"], string> = {
   available: "Available",
@@ -55,6 +56,7 @@ interface ProductListProps {
   inlineEditor?: ReactNode;
   globalDiscountPercent?: number;
   selectedIds?: number[];
+  selectionDisabled?: boolean;
   onToggleSelect?: (id: number) => void;
   onSelectVisible?: (ids: number[], selected: boolean) => void;
 }
@@ -64,6 +66,8 @@ function SortableRow({
   highlighted,
   globalDiscountPercent = 0,
   selected = false,
+  selectionDisabled,
+  now,
   onToggleSelect,
   onEdit,
   onDelete,
@@ -72,10 +76,14 @@ function SortableRow({
   highlighted: boolean;
   globalDiscountPercent?: number;
   selected?: boolean;
+  selectionDisabled: boolean;
+  now: number | null;
   onToggleSelect?: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const schedule = now !== null && product.status !== "draft" &&
+    isScheduledPublication(product.publishAt, now) ? product.publishAt : null;
   const appliedPercent = storeDiscountPercentFor(product.storeDiscount, globalDiscountPercent);
   const customerPrice = stackedUnitPrice(product.price, product.originalPrice, appliedPercent);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -108,6 +116,7 @@ function SortableRow({
         type="checkbox"
         className="h-4 w-4 accent-admin-accent"
         checked={selected}
+        disabled={selectionDisabled}
         aria-label={`Select ${product.title}`}
         onChange={() => onToggleSelect?.()}
         onPointerDown={(event) => event.stopPropagation()}
@@ -136,7 +145,12 @@ function SortableRow({
           <span className="mt-0.5 block text-xs font-normal text-admin-muted">base ₪{product.price}</span>
         ) : null}
       </span>
-      <div className="flex justify-center">
+      <div className="flex flex-col items-center gap-1">
+        {schedule ? (
+          <span className="text-center text-xs text-admin-muted">
+            Scheduled · <time dateTime={schedule}>{formatPublicationTime(schedule)}</time>
+          </span>
+        ) : null}
         <span className={`admin-pill ${STATUS_BADGE_CLASS[product.status]}`}>
           {STATUS_LABELS[product.status]}
         </span>
@@ -165,11 +179,20 @@ export function ProductList({
   inlineEditor,
   globalDiscountPercent = 0,
   selectedIds = [],
+  selectionDisabled = false,
   onToggleSelect,
   onSelectVisible,
 }: ProductListProps) {
   const [brandFilter, setBrandFilter] = useState("");
   const [search, setSearch] = useState("");
+  const [now, setNow] = useState<number | null>(null);
+
+  useEffect(() => {
+    const updateTime = () => setNow(Date.now());
+    updateTime();
+    const timer = setInterval(updateTime, 10_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -252,6 +275,7 @@ export function ProductList({
         <button
           type="button"
           className="admin-btn"
+          disabled={selectionDisabled}
           onClick={() => {
             const ids = filtered.map((product) => product.id);
             const allSelected = ids.length > 0 && ids.every((id) => selectedIds.includes(id));
@@ -293,6 +317,8 @@ export function ProductList({
                           highlighted={highlightedId === p.id}
                           globalDiscountPercent={globalDiscountPercent}
                           selected={selectedIds.includes(p.id)}
+                          selectionDisabled={selectionDisabled}
+                          now={now}
                           onToggleSelect={() => onToggleSelect?.(p.id)}
                           onEdit={() => onEdit(p)}
                           onDelete={() => onDelete(p.id)}

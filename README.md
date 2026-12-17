@@ -107,6 +107,13 @@ npm start
 
 Deploy to Vercel with Supabase env vars configured.
 
+For scheduled product publishing, apply `019_product_publish_at.sql` to the
+existing database before deploying the app, for example:
+`npm run apply:migration -- 019_product_publish_at.sql`. No cron job is needed.
+Verify locally with `node --test scripts/test-publication.mjs` and run
+[`supabase/tests/product_publication.sql`](supabase/tests/product_publication.sql)
+against a local Supabase database with the migrations applied.
+
 ## Pages
 
 | Route | Purpose |

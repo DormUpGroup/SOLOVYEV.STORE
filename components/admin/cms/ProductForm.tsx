@@ -4,6 +4,7 @@ import type { Product, ProductCategory, ProductStatus, StoreConfig } from "@/lib
 import { CLOTHING_TYPES, type ClothingType } from "@/lib/clothing-types";
 import { slugify } from "@/lib/slug";
 import { normalizeGlobalDiscountPercent, stackedUnitPrice, storeDiscountPercentFor } from "@/lib/global-discount";
+import { isScheduledPublication, toLocalPublicationInput } from "@/lib/product-publication";
 import { ImageManager, type TempImage } from "./ImageManager";
 import { ProductPreview } from "./ProductPreview";
 
@@ -23,6 +24,7 @@ const CLOTHING_TYPE_LABELS: Record<ClothingType, string> = {
 };
 
 export type FormProduct = Product & { slug: string };
+export type PublicationEdit = { mode: "now" | "schedule"; localTime: string };
 
 interface ProductFormProps {
   product: FormProduct;
@@ -31,6 +33,8 @@ interface ProductFormProps {
   slugError?: string;
   isBusy: boolean;
   onChange: (product: FormProduct) => void;
+  publicationEdit: PublicationEdit | null;
+  onPublicationChange: (edit: PublicationEdit) => void;
   onImagesChange: (images: TempImage[]) => void;
   onSave: () => void;
   onCancel: () => void;
@@ -44,6 +48,8 @@ export function ProductForm({
   slugError,
   isBusy,
   onChange,
+  publicationEdit,
+  onPublicationChange,
   onImagesChange,
   onSave,
   onCancel,
@@ -57,6 +63,11 @@ export function ProductForm({
   const customerPrice = stackedUnitPrice(product.price, product.originalPrice, globalPercent);
 
   const isPublished = product.status !== "draft";
+  const savedSchedule = isPublished && isScheduledPublication(product.publishAt);
+  const publication = publicationEdit ?? {
+    mode: savedSchedule ? "schedule" : "now",
+    localTime: savedSchedule ? toLocalPublicationInput(product.publishAt) : "",
+  };
   const specialStatus: "none" | "new_drop" | "made_to_order" | "brand_new" =
     product.status === "new_drop" ||
     product.status === "made_to_order" ||
@@ -303,7 +314,7 @@ export function ProductForm({
                 })
               }
             />
-            Published (visible on site)
+            {isPublished && publication.mode === "schedule" ? "Scheduled publication" : "Publish on site"}
           </label>
           <label className="flex items-center gap-2 text-sm">
             <input
@@ -341,6 +352,40 @@ export function ProductForm({
             />
             Brand new (shows on /brand-new page)
           </label>
+          {isPublished ? (
+            <fieldset disabled={isBusy} className="w-full space-y-2 border-t border-admin-border pt-3">
+              <legend className="px-1 text-xs font-medium text-admin-muted">Publication time</legend>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="radio"
+                  name="publication-time"
+                  checked={publication.mode === "now"}
+                  onChange={() => onPublicationChange({ ...publication, mode: "now" })}
+                />
+                Publish now
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="radio"
+                  name="publication-time"
+                  checked={publication.mode === "schedule"}
+                  onChange={() => onPublicationChange({ ...publication, mode: "schedule" })}
+                />
+                Schedule
+              </label>
+              {publication.mode === "schedule" ? (
+                <label className="block text-xs text-admin-muted">
+                  Date and time ({Intl.DateTimeFormat().resolvedOptions().timeZone})
+                  <input
+                    type="datetime-local"
+                    className="admin-input mt-1 max-w-xs"
+                    value={publication.localTime}
+                    onChange={(e) => onPublicationChange({ mode: "schedule", localTime: e.target.value })}
+                  />
+                </label>
+              ) : null}
+            </fieldset>
+          ) : null}
         </div>
 
         <ImageManager
