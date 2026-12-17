@@ -8,6 +8,7 @@ import {
   formatPublicationTime,
   isScheduledPublication,
   parseLocalPublicationInput,
+  PUBLICATION_TIME_ZONE_LABEL,
 } from "@/lib/product-publication";
 import { ProductList } from "./ProductList";
 import { GlobalDiscountBar } from "./GlobalDiscountBar";
@@ -600,7 +601,7 @@ export function AdminClient({
           ) : (
             <>
               <label className="text-xs text-admin-muted">
-                Date and time ({Intl.DateTimeFormat().resolvedOptions().timeZone})
+                Date and time ({PUBLICATION_TIME_ZONE_LABEL})
                 <input type="datetime-local" className="admin-input mt-1" value={bulkScheduleTime}
                   disabled={isBulkBusy} onChange={(e) => setBulkScheduleTime(e.target.value)} />
               </label>

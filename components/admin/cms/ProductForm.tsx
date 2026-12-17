@@ -4,7 +4,11 @@ import type { Product, ProductCategory, ProductStatus, StoreConfig } from "@/lib
 import { CLOTHING_TYPES, type ClothingType } from "@/lib/clothing-types";
 import { slugify } from "@/lib/slug";
 import { normalizeGlobalDiscountPercent, stackedUnitPrice, storeDiscountPercentFor } from "@/lib/global-discount";
-import { isScheduledPublication, toLocalPublicationInput } from "@/lib/product-publication";
+import {
+  isScheduledPublication,
+  PUBLICATION_TIME_ZONE_LABEL,
+  toLocalPublicationInput,
+} from "@/lib/product-publication";
 import { ImageManager, type TempImage } from "./ImageManager";
 import { ProductPreview } from "./ProductPreview";
 
@@ -375,7 +379,7 @@ export function ProductForm({
               </label>
               {publication.mode === "schedule" ? (
                 <label className="block text-xs text-admin-muted">
-                  Date and time ({Intl.DateTimeFormat().resolvedOptions().timeZone})
+                  Date and time ({PUBLICATION_TIME_ZONE_LABEL})
                   <input
                     type="datetime-local"
                     className="admin-input mt-1 max-w-xs"
