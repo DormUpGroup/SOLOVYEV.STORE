@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
   DndContext,
   closestCenter,
@@ -61,17 +61,7 @@ interface ProductListProps {
   onSelectVisible?: (ids: number[], selected: boolean) => void;
 }
 
-function SortableRow({
-  product,
-  highlighted,
-  globalDiscountPercent = 0,
-  selected = false,
-  selectionDisabled,
-  now,
-  onToggleSelect,
-  onEdit,
-  onDelete,
-}: {
+type RowProps = {
   product: Product;
   highlighted: boolean;
   globalDiscountPercent?: number;
@@ -81,20 +71,30 @@ function SortableRow({
   onToggleSelect?: () => void;
   onEdit: () => void;
   onDelete: () => void;
+};
+
+function ProductRow({
+  product,
+  highlighted,
+  globalDiscountPercent = 0,
+  selected = false,
+  selectionDisabled,
+  now,
+  dragHandle,
+  setNodeRef,
+  style,
+  onToggleSelect,
+  onEdit,
+  onDelete,
+}: RowProps & {
+  dragHandle: ReactNode;
+  setNodeRef?: (node: HTMLElement | null) => void;
+  style?: CSSProperties;
 }) {
   const schedule = now !== null && product.status !== "draft" &&
     isScheduledPublication(product.publishAt, now) ? product.publishAt : null;
   const appliedPercent = storeDiscountPercentFor(product.storeDiscount, globalDiscountPercent);
   const customerPrice = stackedUnitPrice(product.price, product.originalPrice, appliedPercent);
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: String(product.id),
-  });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
-  };
 
   return (
     <div
@@ -104,14 +104,7 @@ function SortableRow({
         highlighted ? "ring-2 ring-admin-accent/50" : ""
       }`}
     >
-      <button
-        type="button"
-        className="cursor-grab shrink-0 rounded-md p-1 text-admin-muted hover:bg-white/5 active:cursor-grabbing"
-        {...attributes}
-        {...listeners}
-      >
-        <GripVertical size={16} />
-      </button>
+      {dragHandle}
       <input
         type="checkbox"
         className="h-4 w-4 accent-admin-accent"
@@ -167,6 +160,53 @@ function SortableRow({
   );
 }
 
+function StaticRow(props: RowProps) {
+  return (
+    <ProductRow
+      {...props}
+      dragHandle={
+        <button
+          type="button"
+          className="shrink-0 rounded-md p-1 text-admin-muted opacity-40"
+          aria-hidden
+          tabIndex={-1}
+          disabled
+        >
+          <GripVertical size={16} />
+        </button>
+      }
+    />
+  );
+}
+
+function SortableRow(props: RowProps) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: String(props.product.id),
+  });
+
+  return (
+    <ProductRow
+      {...props}
+      setNodeRef={setNodeRef}
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition,
+        opacity: isDragging ? 0.5 : 1,
+      }}
+      dragHandle={
+        <button
+          type="button"
+          className="cursor-grab shrink-0 rounded-md p-1 text-admin-muted hover:bg-white/5 active:cursor-grabbing"
+          {...attributes}
+          {...listeners}
+        >
+          <GripVertical size={16} />
+        </button>
+      }
+    />
+  );
+}
+
 export function ProductList({
   products,
   highlightedId,
@@ -186,6 +226,12 @@ export function ProductList({
   const [brandFilter, setBrandFilter] = useState("");
   const [search, setSearch] = useState("");
   const [now, setNow] = useState<number | null>(null);
+  // @dnd-kit accessibility IDs differ between SSR and the client; mount DnD after hydrate.
+  const [dndReady, setDndReady] = useState(false);
+
+  useEffect(() => {
+    setDndReady(true);
+  }, []);
 
   useEffect(() => {
     const updateTime = () => setNow(Date.now());
@@ -300,39 +346,65 @@ export function ProductList({
           {[...catMap.entries()].map(([category, catProducts]) => (
             <div key={category} className="p-3">
               <p className="mb-2 text-xs font-medium capitalize text-admin-muted">{category}</p>
-              <DndContext
-                sensors={sensors}
-                collisionDetection={closestCenter}
-                onDragEnd={handleDragEnd(catProducts)}
-              >
-                <SortableContext
-                  items={catProducts.map((p) => String(p.id))}
-                  strategy={verticalListSortingStrategy}
+              {dndReady ? (
+                <DndContext
+                  id={`catalog-${brand}-${category}`}
+                  sensors={sensors}
+                  collisionDetection={closestCenter}
+                  onDragEnd={handleDragEnd(catProducts)}
                 >
-                  <div className="space-y-2">
-                    {catProducts.map((p) => (
-                      <Fragment key={p.id}>
-                        <SortableRow
-                          product={p}
-                          highlighted={highlightedId === p.id}
-                          globalDiscountPercent={globalDiscountPercent}
-                          selected={selectedIds.includes(p.id)}
-                          selectionDisabled={selectionDisabled}
-                          now={now}
-                          onToggleSelect={() => onToggleSelect?.(p.id)}
-                          onEdit={() => onEdit(p)}
-                          onDelete={() => onDelete(p.id)}
-                        />
-                        {editingProductId === p.id && inlineEditor ? (
-                          <div className="my-3 rounded-xl border border-admin-accent/30 bg-admin-accent/5 p-4">
-                            {inlineEditor}
-                          </div>
-                        ) : null}
-                      </Fragment>
-                    ))}
-                  </div>
-                </SortableContext>
-              </DndContext>
+                  <SortableContext
+                    items={catProducts.map((p) => String(p.id))}
+                    strategy={verticalListSortingStrategy}
+                  >
+                    <div className="space-y-2">
+                      {catProducts.map((p) => (
+                        <Fragment key={p.id}>
+                          <SortableRow
+                            product={p}
+                            highlighted={highlightedId === p.id}
+                            globalDiscountPercent={globalDiscountPercent}
+                            selected={selectedIds.includes(p.id)}
+                            selectionDisabled={selectionDisabled}
+                            now={now}
+                            onToggleSelect={() => onToggleSelect?.(p.id)}
+                            onEdit={() => onEdit(p)}
+                            onDelete={() => onDelete(p.id)}
+                          />
+                          {editingProductId === p.id && inlineEditor ? (
+                            <div className="my-3 rounded-xl border border-admin-accent/30 bg-admin-accent/5 p-4">
+                              {inlineEditor}
+                            </div>
+                          ) : null}
+                        </Fragment>
+                      ))}
+                    </div>
+                  </SortableContext>
+                </DndContext>
+              ) : (
+                <div className="space-y-2">
+                  {catProducts.map((p) => (
+                    <Fragment key={p.id}>
+                      <StaticRow
+                        product={p}
+                        highlighted={highlightedId === p.id}
+                        globalDiscountPercent={globalDiscountPercent}
+                        selected={selectedIds.includes(p.id)}
+                        selectionDisabled={selectionDisabled}
+                        now={now}
+                        onToggleSelect={() => onToggleSelect?.(p.id)}
+                        onEdit={() => onEdit(p)}
+                        onDelete={() => onDelete(p.id)}
+                      />
+                      {editingProductId === p.id && inlineEditor ? (
+                        <div className="my-3 rounded-xl border border-admin-accent/30 bg-admin-accent/5 p-4">
+                          {inlineEditor}
+                        </div>
+                      ) : null}
+                    </Fragment>
+                  ))}
+                </div>
+              )}
             </div>
           ))}
         </div>

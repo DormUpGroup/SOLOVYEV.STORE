@@ -85,11 +85,13 @@ export function AdminClient({
   }, [initialProducts]);
 
   const updateProducts = (updater: Product[] | ((prev: Product[]) => Product[])) => {
+    // Parent sync must stay outside the setState updater — React may run updaters while rendering.
+    let next: Product[] = [];
     setProducts((prev) => {
-      const next = typeof updater === "function" ? updater(prev) : updater;
-      onProductsChange?.(next);
+      next = typeof updater === "function" ? updater(prev) : updater;
       return next;
     });
+    onProductsChange?.(next);
   };
   const [formProduct, setFormProduct] = useState<FormProduct | null>(null);
   const [formImages, setFormImages] = useState<TempImage[]>([]);

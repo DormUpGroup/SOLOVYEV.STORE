@@ -288,6 +288,7 @@ export function ImageManager({
               Gallery · click to edit · drag to reorder
             </p>
             <DndContext
+              id="product-images-gallery"
               sensors={sensors}
               collisionDetection={closestCenter}
               onDragEnd={handleDragEnd}
