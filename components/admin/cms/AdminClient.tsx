@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Product, ProductImage, ProductStatus, StoreConfig } from "@/lib/types";
+import {
+  compressImageForUpload,
+  needsClientCompression,
+} from "@/lib/browser-image-compress";
 import { normalizePendingRotate } from "@/lib/image-crop";
 import {
   formatPublicationTime,
@@ -373,10 +377,14 @@ export function AdminClient({
 
     const toUpload = next.filter((img) => img.file);
     if (toUpload.length) {
+      if (toUpload.some((img) => img.file && needsClientCompression(img.file))) {
+        flash("Compressing images…");
+      }
       const uploaded = await Promise.all(
         toUpload.map(async (img) => {
+          const file = await compressImageForUpload(img.file!);
           const fd = new FormData();
-          fd.append("files", img.file!);
+          fd.append("files", file);
           const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
           const raw = await res.text();
           let json: { error?: string; urls?: string[] } = {};

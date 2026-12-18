@@ -15,6 +15,10 @@ import { Line } from "react-chartjs-2";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FaqItem, Product, StoreConfig } from "@/lib/types";
 import type { GaOverview } from "@/lib/analytics/ga-types";
+import {
+  compressImageForUpload,
+  needsClientCompression,
+} from "@/lib/browser-image-compress";
 import { normalizeStoreConfig } from "@/lib/store-config";
 import { GaPanel } from "@/components/admin/legacy/GaPanel";
 import { FunnelChart } from "@/components/admin/charts/FunnelChart";
@@ -112,8 +116,12 @@ export function LegacyTabs({ tab, products, onDirtyChange, showToast }: LegacyTa
   };
 
   const uploadImage = async (file: File) => {
+    if (needsClientCompression(file)) {
+      showToast("Compressing images…");
+    }
+    const compressed = await compressImageForUpload(file);
     const fd = new FormData();
-    fd.append("file", file);
+    fd.append("file", compressed);
     const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
     const raw = await res.text();
     let json: { error?: string; url?: string; urls?: string[] } = {};

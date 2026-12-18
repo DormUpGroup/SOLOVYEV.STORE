@@ -1,5 +1,6 @@
 const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
-export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+/** Keep under Vercel serverless body limit (~4.5 MB). */
+export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 export function isAllowedImageMime(mime: string): boolean {
   return ALLOWED_MIME.has(mime);

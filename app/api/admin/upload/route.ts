@@ -45,7 +45,7 @@ export async function POST(request: Request) {
         );
       }
       if (file.size > MAX_UPLOAD_BYTES) {
-        return NextResponse.json({ error: "File too large (max 10MB)" }, { status: 400 });
+        return NextResponse.json({ error: "File too large (max 4MB after compress)" }, { status: 400 });
       }
 
       try {
