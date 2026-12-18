@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   DndContext,
   closestCenter,
@@ -18,6 +18,12 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import {
+  compressImageForUpload,
+  isPickableImage,
+  PHOTO_PREPARE_MESSAGE,
+  uploadFailureMessage,
+} from "@/lib/browser-image-compress";
 import { addPendingRotate, type PendingRotate } from "@/lib/image-crop";
 import { AdminProductImage } from "@/lib/admin-images";
 import { ImagePositionEditor } from "./ImagePositionEditor";
@@ -109,7 +115,11 @@ export function ImageManager({
 }: ImageManagerProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState("");
+  const imagesRef = useRef(images);
+  const preparingRef = useRef(false);
+  imagesRef.current = images;
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -125,29 +135,37 @@ export function ImageManager({
   const selectedImage = selectedIndex >= 0 ? images[selectedIndex] : undefined;
 
   const uploadFiles = async (files: FileList | null) => {
-    if (!files?.length) return;
+    if (!files?.length || preparingRef.current) return;
+    preparingRef.current = true;
     setError("");
-    const next = [...images];
-    for (const file of Array.from(files)) {
-      if (!file.type.startsWith("image/")) {
-        setError("Only image files are allowed");
-        continue;
+    setPreparing(true);
+    const added: TempImage[] = [];
+    try {
+      for (const file of Array.from(files)) {
+        if (!isPickableImage(file)) {
+          setError("Only image files are allowed");
+          continue;
+        }
+        try {
+          const prepared = await compressImageForUpload(file);
+          added.push({
+            tempId: `temp-${crypto.randomUUID()}`,
+            imageUrl: URL.createObjectURL(prepared),
+            objectPosition: "50% 50%",
+            cropZoom: 1,
+            cropMode: "cover",
+            pendingRotate: 0,
+            file: prepared,
+          });
+        } catch (err) {
+          setError(uploadFailureMessage(err, PHOTO_PREPARE_MESSAGE));
+        }
       }
-      if (file.size > 10 * 1024 * 1024) {
-        setError("File too large (max 10MB)");
-        continue;
-      }
-      next.push({
-        tempId: `temp-${crypto.randomUUID()}`,
-        imageUrl: URL.createObjectURL(file),
-        objectPosition: "50% 50%",
-        cropZoom: 1,
-        cropMode: "cover",
-        pendingRotate: 0,
-        file,
-      });
+      if (added.length) onChange([...imagesRef.current, ...added]);
+    } finally {
+      preparingRef.current = false;
+      setPreparing(false);
     }
-    onChange(next);
   };
 
   const handleDragEnd = useCallback(
@@ -208,15 +226,19 @@ export function ImageManager({
         ) : null}
       </div>
 
-      <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-admin-border-strong bg-admin-panel/40 py-8 text-sm text-admin-muted transition hover:border-admin-accent hover:bg-admin-accent/5 hover:text-admin-text">
+      <label className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-admin-border-strong bg-admin-panel/40 py-8 text-sm text-admin-muted transition hover:border-admin-accent hover:bg-admin-accent/5 hover:text-admin-text ${preparing ? "pointer-events-none opacity-60" : ""}`}>
         <input
           type="file"
-          accept="image/jpeg,image/png,image/webp,image/gif"
+          accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.heic,.heif"
           multiple
           className="hidden"
-          onChange={(e) => void uploadFiles(e.target.files)}
+          disabled={preparing}
+          onChange={(e) => {
+            void uploadFiles(e.target.files);
+            e.target.value = "";
+          }}
         />
-        + Add images
+        {preparing ? "Preparing photos…" : "+ Add images"}
       </label>
 
       {error ? <p className="text-sm text-admin-danger">{error}</p> : null}
