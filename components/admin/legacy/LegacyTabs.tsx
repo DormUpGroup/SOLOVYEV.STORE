@@ -115,11 +115,17 @@ export function LegacyTabs({ tab, products, onDirtyChange, showToast }: LegacyTa
     const fd = new FormData();
     fd.append("file", file);
     const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
+    const raw = await res.text();
+    let json: { error?: string; url?: string; urls?: string[] } = {};
+    try {
+      json = raw ? (JSON.parse(raw) as { error?: string; url?: string; urls?: string[] }) : {};
+    } catch {
+      /* non-JSON body — show raw text below */
+    }
     if (!res.ok) {
-      showToast("Upload failed", false);
+      showToast(json.error || raw || `HTTP ${res.status}`, false);
       return null;
     }
-    const json = await res.json();
     return (json.url ?? json.urls?.[0]) as string;
   };
 

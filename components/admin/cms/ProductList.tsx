@@ -100,61 +100,71 @@ function ProductRow({
     <div
       ref={setNodeRef}
       style={style}
-      className={`grid grid-cols-[auto_auto_5rem_minmax(0,1fr)_6.5rem_7.5rem_auto] items-center gap-3 rounded-xl border border-admin-border bg-admin-surface p-3 transition hover:bg-white/[0.03] ${
+      className={`flex w-full min-w-0 flex-col gap-3 rounded-xl border border-admin-border bg-admin-surface p-3 transition hover:bg-white/[0.03] md:grid md:grid-cols-[auto_auto_5rem_minmax(0,1fr)_6.5rem_7.5rem_auto] md:items-center ${
         highlighted ? "ring-2 ring-admin-accent/50" : ""
       }`}
     >
-      {dragHandle}
-      <input
-        type="checkbox"
-        className="h-4 w-4 accent-admin-accent"
-        checked={selected}
-        disabled={selectionDisabled}
-        aria-label={`Select ${product.title}`}
-        onChange={() => onToggleSelect?.()}
-        onPointerDown={(event) => event.stopPropagation()}
-      />
-      <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-white">
-        {product.img ? (
-          <AdminProductImage
-            src={product.img}
-            size="thumb"
-            className="h-full w-full object-contain"
-            objectPosition={product.images?.[0]?.objectPosition}
-            cropZoom={product.images?.[0]?.cropZoom}
-            cropMode={product.images?.[0]?.cropMode}
-          />
-        ) : null}
+      <div className="flex min-w-0 items-center gap-3 md:contents">
+        {dragHandle}
+        <input
+          type="checkbox"
+          className="h-4 w-4 shrink-0 accent-admin-accent"
+          checked={selected}
+          disabled={selectionDisabled}
+          aria-label={`Select ${product.title}`}
+          onChange={() => onToggleSelect?.()}
+          onPointerDown={(event) => event.stopPropagation()}
+        />
+        <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-white md:h-20 md:w-20">
+          {product.img ? (
+            <AdminProductImage
+              src={product.img}
+              size="thumb"
+              className="h-full w-full object-contain"
+              objectPosition={product.images?.[0]?.objectPosition}
+              cropZoom={product.images?.[0]?.cropZoom}
+              cropMode={product.images?.[0]?.cropMode}
+            />
+          ) : null}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold leading-snug [overflow-wrap:anywhere] md:truncate">{product.title}</p>
+          <p className="text-xs text-admin-muted [overflow-wrap:anywhere]">
+            #{product.id} · {product.brand}
+          </p>
+        </div>
       </div>
-      <div className="min-w-0">
-        <p className="truncate font-semibold">{product.title}</p>
-        <p className="text-xs text-admin-muted">
-          #{product.id} · {product.brand}
-        </p>
-      </div>
-      <span className="text-base font-semibold tabular-nums text-admin-text">
-        {product.price > 0 ? `₪${customerPrice}` : "—"}
-        {appliedPercent > 0 && product.price > 0 ? (
-          <span className="mt-0.5 block text-xs font-normal text-admin-muted">base ₪{product.price}</span>
-        ) : null}
-      </span>
-      <div className="flex flex-col items-center gap-1">
-        {schedule ? (
-          <span className="text-center text-xs text-admin-muted">
-            Scheduled · <time dateTime={schedule}>{formatPublicationTime(schedule)}</time>
+      <div className="flex items-center justify-between gap-3 md:contents">
+        <div className="flex min-w-0 flex-col items-start gap-1 md:contents">
+          <span className="text-base font-semibold tabular-nums text-admin-text">
+            {product.price > 0 ? `₪${customerPrice}` : "—"}
+            {appliedPercent > 0 && product.price > 0 ? (
+              <span className="mt-0.5 block text-xs font-normal text-admin-muted">base ₪{product.price}</span>
+            ) : null}
           </span>
-        ) : null}
-        <span className={`admin-pill ${STATUS_BADGE_CLASS[product.status]}`}>
-          {STATUS_LABELS[product.status]}
-        </span>
-      </div>
-      <div className="flex items-center gap-2">
-        <button type="button" className="admin-btn px-3 py-1 text-xs" onClick={onEdit}>
-          Edit
-        </button>
-        <button type="button" className="admin-btn admin-btn-danger px-3 py-1 text-xs" onClick={onDelete}>
-          Delete
-        </button>
+          <div className="flex flex-col items-start gap-1 md:items-center">
+            {schedule ? (
+              <span className="text-left text-xs text-admin-muted md:text-center">
+                Scheduled · <time dateTime={schedule}>{formatPublicationTime(schedule)}</time>
+              </span>
+            ) : null}
+            <span className={`admin-pill ${STATUS_BADGE_CLASS[product.status]}`}>
+              {STATUS_LABELS[product.status]}
+            </span>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <button type="button" className="admin-btn min-h-[40px] px-3 py-2 text-xs md:min-h-0 md:py-1" onClick={onEdit}>
+            Edit
+          </button>
+          <button
+            type="button"
+            className="admin-btn admin-btn-danger min-h-[40px] px-3 py-2 text-xs md:min-h-0 md:py-1"
+            onClick={onDelete}
+          >
+            Delete
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -304,12 +314,12 @@ export function ProductList({
           placeholder="Search products…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="admin-input max-w-xs"
+          className="admin-input w-full max-w-none sm:max-w-xs"
         />
         <select
           value={brandFilter}
           onChange={(e) => setBrandFilter(e.target.value)}
-          className="admin-input w-auto"
+          className="admin-input w-full sm:w-auto"
         >
           <option value="">All brands</option>
           {brands.map((b) => (
@@ -320,7 +330,7 @@ export function ProductList({
         </select>
         <button
           type="button"
-          className="admin-btn"
+          className="admin-btn shrink-0"
           disabled={selectionDisabled}
           onClick={() => {
             const ids = filtered.map((product) => product.id);
@@ -332,7 +342,7 @@ export function ProductList({
             ? "Clear shown"
             : "Select shown"}
         </button>
-        <button type="button" className="admin-btn admin-btn-primary ml-auto gap-1.5" onClick={onAdd}>
+        <button type="button" className="admin-btn admin-btn-primary ml-auto shrink-0 gap-1.5" onClick={onAdd}>
           <Plus size={16} />
           {addLabel ?? "Add product"}
         </button>

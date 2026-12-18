@@ -108,7 +108,7 @@ export function AdminClient({
 
   const flash = (text: string, ok = true) => {
     setMessage({ text, ok });
-    setTimeout(() => setMessage(null), 3500);
+    setTimeout(() => setMessage(null), ok ? 3500 : 12000);
   };
 
   const publishSite = async () => {
@@ -378,13 +378,18 @@ export function AdminClient({
           const fd = new FormData();
           fd.append("files", img.file!);
           const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
-          if (!res.ok) {
-            const json = await res.json().catch(() => ({}));
-            throw new Error(json.error ?? "Upload failed");
+          const raw = await res.text();
+          let json: { error?: string; urls?: string[] } = {};
+          try {
+            json = raw ? (JSON.parse(raw) as { error?: string; urls?: string[] }) : {};
+          } catch {
+            /* non-JSON body — show raw text below */
           }
-          const json = (await res.json()) as { urls: string[] };
+          if (!res.ok) {
+            throw new Error(json.error || raw || `HTTP ${res.status}`);
+          }
           const url = json.urls?.[0];
-          if (!url) throw new Error("Upload failed");
+          if (!url) throw new Error(raw || "Upload failed: server returned no image URL");
           return { tempId: img.tempId, url, prevUrl: img.imageUrl };
         }),
       );
@@ -660,7 +665,7 @@ export function AdminClient({
 
       {message ? (
         <div
-          className={`fixed bottom-6 right-6 z-50 rounded-xl border px-4 py-3 text-sm font-medium shadow-admin ${
+          className={`fixed bottom-6 right-6 z-50 max-h-[40vh] max-w-[min(92vw,28rem)] overflow-y-auto whitespace-pre-wrap break-words rounded-xl border px-4 py-3 text-sm font-medium shadow-admin ${
             message.ok
               ? "border-admin-success/35 bg-admin-surface text-admin-success"
               : "border-admin-danger/35 bg-admin-surface text-admin-danger"

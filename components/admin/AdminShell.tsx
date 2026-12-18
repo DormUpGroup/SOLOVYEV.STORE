@@ -87,7 +87,7 @@ export function AdminShell({ initialProducts }: AdminShellProps) {
 
   const showToast = useCallback((msg: string, ok = true) => {
     setToast({ msg, ok });
-    setTimeout(() => setToast(null), 3500);
+    setTimeout(() => setToast(null), ok ? 3500 : 12000);
   }, []);
 
   useEffect(() => {
