@@ -17,6 +17,11 @@ import {
   MAX_UPLOAD_BYTES,
   optimizeImage,
 } from "../lib/image-optimize.ts";
+import {
+  extensionForMime,
+  isIncomingImagePath,
+  mimeForIncomingPath,
+} from "../lib/incoming-upload.ts";
 
 const VERCEL_BODY_LIMIT = 4.5 * 1024 * 1024;
 
@@ -109,6 +114,18 @@ test("upload errors blame the photo, other save errors do not", () => {
   assert.equal(saveFailureMessage(new ImagePrepareError()), PHOTO_PREPARE_MESSAGE);
   assert.equal(saveFailureMessage(new Error("Title required")), "Title required");
   assert.equal(saveFailureMessage("Save failed"), "Save failed");
+});
+
+test("incoming upload paths stay inside the temporary prefix", () => {
+  const id = "550e8400-e29b-41d4-a716-446655440000";
+  assert.equal(isIncomingImagePath(`incoming/${id}.jpg`), true);
+  assert.equal(isIncomingImagePath(`incoming/${id}.png`), true);
+  assert.equal(isIncomingImagePath(`${id}.webp`), false);
+  assert.equal(isIncomingImagePath(`incoming/../${id}.jpg`), false);
+  assert.equal(isIncomingImagePath(`incoming/${id}.heic`), false);
+  assert.equal(extensionForMime("image/jpeg"), "jpg");
+  assert.equal(extensionForMime("image/heic"), null);
+  assert.equal(mimeForIncomingPath(`incoming/${id}.gif`), "image/gif");
 });
 
 test("imageHeaderSize reads JPEG and PNG dimensions without decoding pixels", async () => {

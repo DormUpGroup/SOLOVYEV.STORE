@@ -15,11 +15,8 @@ import { Line } from "react-chartjs-2";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FaqItem, Product, StoreConfig } from "@/lib/types";
 import type { GaOverview } from "@/lib/analytics/ga-types";
-import {
-  compressImageForUpload,
-  needsClientCompression,
-  uploadFailureMessage,
-} from "@/lib/browser-image-compress";
+import { uploadAdminImage } from "@/lib/admin-image-upload-client";
+import { needsClientCompression, uploadFailureMessage } from "@/lib/browser-image-compress";
 import { normalizeStoreConfig } from "@/lib/store-config";
 import { GaPanel } from "@/components/admin/legacy/GaPanel";
 import { FunnelChart } from "@/components/admin/charts/FunnelChart";
@@ -121,26 +118,7 @@ export function LegacyTabs({ tab, products, onDirtyChange, showToast }: LegacyTa
       if (needsClientCompression(file)) {
         showToast("Compressing images…");
       }
-      const compressed = await compressImageForUpload(file);
-      const fd = new FormData();
-      fd.append("file", compressed);
-      const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
-      const raw = await res.text();
-      let json: { error?: string; url?: string; urls?: string[] } = {};
-      try {
-        json = raw ? (JSON.parse(raw) as { error?: string; url?: string; urls?: string[] }) : {};
-      } catch {
-        /* non-JSON body — show raw text below */
-      }
-      if (!res.ok) {
-        const httpFallback = res.status === 413
-          ? uploadFailureMessage("payload too large")
-          : `HTTP ${res.status}`;
-        const body = raw && !raw.trim().startsWith("<") ? raw : "";
-        showToast(uploadFailureMessage(json.error || body || httpFallback, "Upload failed"), false);
-        return null;
-      }
-      return (json.url ?? json.urls?.[0]) as string;
+      return await uploadAdminImage(file);
     } catch (err) {
       showToast(uploadFailureMessage(err, "Upload failed"), false);
       return null;

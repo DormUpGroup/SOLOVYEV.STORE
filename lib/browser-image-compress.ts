@@ -12,7 +12,7 @@ export const PHOTO_PREPARE_MESSAGE =
   "Couldn't prepare this photo. Save it as a JPEG under 3 MB and try again.";
 
 export const UPLOAD_NETWORK_MESSAGE =
-  "Upload failed. Save the photo as a JPEG under 3 MB and try again.";
+  "Upload failed. Check your connection and try again.";
 
 export class ImagePrepareError extends Error {
   constructor(message = PHOTO_PREPARE_MESSAGE) {

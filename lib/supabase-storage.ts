@@ -1,6 +1,13 @@
+import { MAX_UPLOAD_BYTES, optimizeImage } from "@/lib/image-optimize";
+import {
+  extensionForMime,
+  isIncomingImagePath,
+  mimeForIncomingPath,
+  PRODUCT_BUCKET,
+} from "@/lib/incoming-upload";
 import { getSupabaseAdmin } from "@/lib/supabase";
 
-export const PRODUCT_BUCKET = "product-images";
+export { PRODUCT_BUCKET };
 
 export function parseSupabaseStorageUrl(
   url: string,
@@ -41,6 +48,58 @@ export async function uploadToStorage(
   if (error) throw new Error(error.message);
   const { data } = supabase.storage.from(bucket).getPublicUrl(path);
   return data.publicUrl;
+}
+
+/** Short-lived slot. The browser uploads the bytes; this server never receives them. */
+export async function createIncomingImageUpload(
+  mime: string,
+  size: number,
+): Promise<{ path: string; token: string }> {
+  const ext = extensionForMime(mime);
+  if (!ext) {
+    throw new Error(`Invalid type: ${mime || "unknown"} (allowed: JPEG, PNG, WebP, GIF)`);
+  }
+  if (!Number.isFinite(size) || size <= 0 || size > MAX_UPLOAD_BYTES) {
+    throw new Error("File too large (max 4MB after compress)");
+  }
+
+  const path = `incoming/${crypto.randomUUID()}.${ext}`;
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase.storage.from(PRODUCT_BUCKET).createSignedUploadUrl(path);
+  if (error || !data?.token || !isIncomingImagePath(data.path)) {
+    throw new Error(error?.message || "Could not start upload");
+  }
+  return { path: data.path, token: data.token };
+}
+
+/** Download the browser upload, store a WebP, and remove the temporary object. */
+export async function finalizeIncomingImage(path: string): Promise<string> {
+  if (!isIncomingImagePath(path)) throw new Error("Invalid upload");
+
+  const supabase = getSupabaseAdmin();
+  const bucket = supabase.storage.from(PRODUCT_BUCKET);
+  const info = await bucket.info(path);
+  if (!info.error && info.data?.size && info.data.size > MAX_UPLOAD_BYTES) {
+    await bucket.remove([path]);
+    throw new Error("File too large (max 4MB after compress)");
+  }
+
+  const downloaded = await bucket.download(path);
+  if (downloaded.error || !downloaded.data) {
+    throw new Error(downloaded.error?.message || "Uploaded file was not found");
+  }
+
+  try {
+    const raw = Buffer.from(await downloaded.data.arrayBuffer());
+    if (raw.length > MAX_UPLOAD_BYTES) {
+      throw new Error("File too large (max 4MB after compress)");
+    }
+    const mime = mimeForIncomingPath(path);
+    const { buffer, contentType, ext } = await optimizeImage(raw, mime);
+    return await uploadToStorage(buffer, contentType, ext);
+  } finally {
+    await bucket.remove([path]).catch(() => undefined);
+  }
 }
 
 export async function deleteStorageUrl(url: string): Promise<void> {

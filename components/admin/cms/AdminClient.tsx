@@ -3,12 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Product, ProductImage, ProductStatus, StoreConfig } from "@/lib/types";
-import {
-  compressImageForUpload,
-  needsClientCompression,
-  saveFailureMessage,
-  uploadFailureMessage,
-} from "@/lib/browser-image-compress";
+import { uploadAdminImage } from "@/lib/admin-image-upload-client";
+import { needsClientCompression, saveFailureMessage } from "@/lib/browser-image-compress";
 import { normalizePendingRotate } from "@/lib/image-crop";
 import {
   formatPublicationTime,
@@ -384,31 +380,7 @@ export function AdminClient({
       }
       const uploaded = await Promise.all(
         toUpload.map(async (img) => {
-          const file = await compressImageForUpload(img.file!);
-          const fd = new FormData();
-          fd.append("files", file);
-          let res: Response;
-          try {
-            res = await fetch("/api/admin/upload", { method: "POST", body: fd });
-          } catch (err) {
-            throw new Error(uploadFailureMessage(err, "Upload failed"));
-          }
-          const raw = await res.text();
-          let json: { error?: string; urls?: string[] } = {};
-          try {
-            json = raw ? (JSON.parse(raw) as { error?: string; urls?: string[] }) : {};
-          } catch {
-            /* non-JSON body — show raw text below */
-          }
-          if (!res.ok) {
-            const httpFallback = res.status === 413
-              ? uploadFailureMessage("payload too large")
-              : `HTTP ${res.status}`;
-            const body = raw && !raw.trim().startsWith("<") ? raw : "";
-            throw new Error(json.error || body || httpFallback);
-          }
-          const url = json.urls?.[0];
-          if (!url) throw new Error(raw || "Upload failed: server returned no image URL");
+          const url = await uploadAdminImage(img.file!);
           return { tempId: img.tempId, url, prevUrl: img.imageUrl };
         }),
       );
