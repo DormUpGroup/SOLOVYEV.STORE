@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Product, ProductCategory, ProductStatus, StoreConfig } from "@/lib/types";
 import { CLOTHING_TYPES, type ClothingType } from "@/lib/clothing-types";
 import { slugify } from "@/lib/slug";
@@ -57,7 +57,8 @@ function BrandPicker({
   options: string[];
   onChange: (brands: string[]) => void;
 }) {
-  const [draft, setDraft] = useState("");
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const selectedKeys = useMemo(
     () => new Set(selected.map((brand) => brand.toLowerCase())),
@@ -67,6 +68,26 @@ function BrandPicker({
     const q = query.trim().toLowerCase();
     return options.filter((brand) => !q || brand.toLowerCase().includes(q));
   }, [options, query]);
+  const typedBrand = query.trim();
+  const canAddTypedBrand =
+    Boolean(typedBrand) &&
+    !selectedKeys.has(typedBrand.toLowerCase()) &&
+    !options.some((brand) => {
+      const name = brand.toLowerCase();
+      const typed = typedBrand.toLowerCase();
+      return name === typed || name.startsWith(typed);
+    });
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [open]);
 
   const applyBrands = (next: string[]) => {
     onChange(normalizeBrandList(next));
@@ -75,8 +96,10 @@ function BrandPicker({
   const addBrand = (name: string) => {
     const value = name.trim();
     if (!value) return;
-    applyBrands([...selected, value]);
-    setDraft("");
+    const existing = options.find((brand) => brand.toLowerCase() === value.toLowerCase());
+    applyBrands([...selected, existing ?? value]);
+    setQuery("");
+    setOpen(true);
   };
 
   const toggleBrand = (name: string) => {
@@ -87,6 +110,7 @@ function BrandPicker({
       return;
     }
     applyBrands([...selected, name]);
+    setQuery("");
   };
 
   return (
@@ -118,57 +142,102 @@ function BrandPicker({
       ) : (
         <p className="mt-2 text-xs text-admin-danger">Select at least one brand.</p>
       )}
-      <input
-        className="admin-input mt-3"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Filter existing brands"
-      />
-      <div className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-admin-border p-2">
-        {visibleOptions.length ? (
-          <div className="flex flex-wrap gap-2">
-            {visibleOptions.map((brand) => {
-              const active = selectedKeys.has(brand.toLowerCase());
-              return (
-                <button
-                  key={brand}
-                  type="button"
-                  className={`admin-pill border ${
-                    active
-                      ? "border-admin-accent bg-admin-accent/20 text-admin-text"
-                      : "border-admin-border bg-white/5 text-admin-muted"
-                  }`}
-                  onClick={() => toggleBrand(brand)}
-                >
-                  {brand}
-                </button>
-              );
-            })}
+      <div className="relative mt-3" ref={rootRef}>
+        {open ? (
+          <button
+            type="button"
+            aria-label="Close brand list"
+            className="fixed inset-0 z-10 cursor-default"
+            onMouseDown={(event) => {
+              event.preventDefault();
+              setOpen(false);
+            }}
+          />
+        ) : null}
+        <div className="relative z-20 flex gap-2">
+          <input
+            className="admin-input"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setOpen(true);
+            }}
+            onFocus={() => setOpen(true)}
+            onClick={() => setOpen(true)}
+            onBlur={(event) => {
+              if (!rootRef.current?.contains(event.relatedTarget as Node)) {
+                setOpen(false);
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setOpen(false);
+                return;
+              }
+              if (e.key === "Enter") {
+                e.preventDefault();
+                if (typedBrand) {
+                  addBrand(typedBrand);
+                  return;
+                }
+                if (visibleOptions.length === 1) {
+                  toggleBrand(visibleOptions[0]);
+                }
+              }
+            }}
+            placeholder="Type or choose a brand"
+            aria-expanded={open}
+            aria-haspopup="listbox"
+          />
+          <button
+            type="button"
+            className="admin-btn shrink-0 px-4"
+            disabled={!typedBrand}
+            onClick={() => addBrand(typedBrand)}
+          >
+            Add
+          </button>
+        </div>
+        {open ? (
+          <div
+            className="absolute z-20 mt-1 max-h-40 w-full overflow-y-auto rounded-lg border border-admin-border bg-admin-panel p-2 shadow-admin-soft"
+            role="listbox"
+            onMouseDown={(event) => event.preventDefault()}
+          >
+            {visibleOptions.length ? (
+              <div className="flex flex-wrap gap-2">
+                {visibleOptions.map((brand) => {
+                  const active = selectedKeys.has(brand.toLowerCase());
+                  return (
+                    <button
+                      key={brand}
+                      type="button"
+                      className={`admin-pill border ${
+                        active
+                          ? "border-admin-accent bg-admin-accent/20 text-admin-text"
+                          : "border-admin-border bg-white/5 text-admin-muted"
+                      }`}
+                      onClick={() => toggleBrand(brand)}
+                    >
+                      {brand}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="px-1 py-2 text-xs text-admin-muted">No matching brands.</p>
+            )}
+            {canAddTypedBrand ? (
+              <button
+                type="button"
+                className="mt-2 w-full rounded-lg border border-admin-border px-3 py-2 text-left text-sm text-admin-text hover:bg-white/5"
+                onClick={() => addBrand(typedBrand)}
+              >
+                Add “{typedBrand}”
+              </button>
+            ) : null}
           </div>
-        ) : (
-          <p className="px-1 py-2 text-xs text-admin-muted">No matching brands.</p>
-        )}
-      </div>
-      <div className="mt-3 flex gap-2">
-        <input
-          className="admin-input"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              addBrand(draft);
-            }
-          }}
-          placeholder="Add a new brand"
-        />
-        <button
-          type="button"
-          className="admin-btn shrink-0 px-4"
-          onClick={() => addBrand(draft)}
-        >
-          Add
-        </button>
+        ) : null}
       </div>
     </div>
   );
