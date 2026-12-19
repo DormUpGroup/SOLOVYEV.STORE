@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import type { Product, ProductCategory, ProductStatus, StoreConfig } from "@/lib/types";
 import { CLOTHING_TYPES, type ClothingType } from "@/lib/clothing-types";
 import { slugify } from "@/lib/slug";
@@ -9,6 +10,7 @@ import {
   PUBLICATION_TIME_ZONE_LABEL,
   toLocalPublicationInput,
 } from "@/lib/product-publication";
+import { getProductBrands, normalizeBrandList } from "@/lib/product-brands";
 import { ImageManager, type TempImage } from "./ImageManager";
 import { ProductPreview } from "./ProductPreview";
 
@@ -34,6 +36,7 @@ interface ProductFormProps {
   product: FormProduct;
   config: StoreConfig | null;
   images: TempImage[];
+  availableBrands?: string[];
   slugError?: string;
   isBusy: boolean;
   onChange: (product: FormProduct) => void;
@@ -45,10 +48,137 @@ interface ProductFormProps {
   onRefreshProduct?: () => Promise<void>;
 }
 
+function BrandPicker({
+  selected,
+  options,
+  onChange,
+}: {
+  selected: string[];
+  options: string[];
+  onChange: (brands: string[]) => void;
+}) {
+  const [draft, setDraft] = useState("");
+  const [query, setQuery] = useState("");
+  const selectedKeys = useMemo(
+    () => new Set(selected.map((brand) => brand.toLowerCase())),
+    [selected],
+  );
+  const visibleOptions = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return options.filter((brand) => !q || brand.toLowerCase().includes(q));
+  }, [options, query]);
+
+  const applyBrands = (next: string[]) => {
+    onChange(normalizeBrandList(next));
+  };
+
+  const addBrand = (name: string) => {
+    const value = name.trim();
+    if (!value) return;
+    applyBrands([...selected, value]);
+    setDraft("");
+  };
+
+  const toggleBrand = (name: string) => {
+    const key = name.toLowerCase();
+    if (selectedKeys.has(key)) {
+      if (selected.length <= 1) return;
+      applyBrands(selected.filter((brand) => brand.toLowerCase() !== key));
+      return;
+    }
+    applyBrands([...selected, name]);
+  };
+
+  return (
+    <div className="sm:col-span-2">
+      <span className="text-sm font-medium text-admin-muted">Brands</span>
+      <p className="mt-1 text-xs text-admin-muted">
+        Choose every brand this item belongs to. The first selected brand is the primary one.
+      </p>
+      {selected.length ? (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {selected.map((brand, index) => (
+            <span
+              key={brand}
+              className="admin-pill border border-admin-border bg-white/5 text-admin-text"
+            >
+              {index === 0 ? `${brand} · primary` : brand}
+              <button
+                type="button"
+                className="ml-2 text-admin-muted hover:text-admin-text disabled:opacity-40"
+                disabled={selected.length <= 1}
+                onClick={() => toggleBrand(brand)}
+                aria-label={`Remove ${brand}`}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-2 text-xs text-admin-danger">Select at least one brand.</p>
+      )}
+      <input
+        className="admin-input mt-3"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Filter existing brands"
+      />
+      <div className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-admin-border p-2">
+        {visibleOptions.length ? (
+          <div className="flex flex-wrap gap-2">
+            {visibleOptions.map((brand) => {
+              const active = selectedKeys.has(brand.toLowerCase());
+              return (
+                <button
+                  key={brand}
+                  type="button"
+                  className={`admin-pill border ${
+                    active
+                      ? "border-admin-accent bg-admin-accent/20 text-admin-text"
+                      : "border-admin-border bg-white/5 text-admin-muted"
+                  }`}
+                  onClick={() => toggleBrand(brand)}
+                >
+                  {brand}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="px-1 py-2 text-xs text-admin-muted">No matching brands.</p>
+        )}
+      </div>
+      <div className="mt-3 flex gap-2">
+        <input
+          className="admin-input"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              addBrand(draft);
+            }
+          }}
+          placeholder="Add a new brand"
+        />
+        <button
+          type="button"
+          className="admin-btn shrink-0 px-4"
+          onClick={() => addBrand(draft)}
+        >
+          Add
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function ProductForm({
   product,
   config,
   images,
+  availableBrands = [],
   slugError,
   isBusy,
   onChange,
@@ -78,6 +208,8 @@ export function ProductForm({
     product.status === "brand_new"
       ? product.status
       : "none";
+  const selectedBrands = getProductBrands(product);
+  const brandOptions = normalizeBrandList([...availableBrands, ...selectedBrands]);
 
   const setSpecialStatus = (next: "none" | "new_drop" | "made_to_order" | "brand_new") => {
     if (next === "none") {
@@ -141,14 +273,18 @@ export function ProductForm({
             />
             {slugError ? <p className="mt-1 text-xs text-admin-danger">{slugError}</p> : null}
           </label>
-          <label className="block">
-            <span className="text-sm font-medium text-admin-muted">Brand</span>
-            <input
-              className="admin-input mt-1.5"
-              value={product.brand}
-              onChange={(e) => onChange({ ...product, brand: e.target.value })}
-            />
-          </label>
+          <BrandPicker
+            selected={selectedBrands}
+            options={brandOptions}
+            onChange={(brands) =>
+              onChange({
+                ...product,
+                brands,
+                brand: brands[0] ?? "",
+                brandSecondary: brands[1],
+              })
+            }
+          />
           <label className="block">
             <span className="text-sm font-medium text-admin-muted">Category</span>
             <select
@@ -413,6 +549,7 @@ export function emptyFormProduct(defaultStatus: ProductStatus = "available"): Fo
     price: 0,
     condition: "10/10 DS",
     brand: "",
+    brands: [],
     badge: "hot",
     sizes: [],
     img: "",

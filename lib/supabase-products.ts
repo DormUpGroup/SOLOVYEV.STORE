@@ -4,6 +4,7 @@ import { inferClothingType, isClothingType } from "@/lib/clothing-types";
 import { getSupabaseAdmin, hasSupabaseServiceRole, isSupabaseConfigured } from "@/lib/supabase";
 import { deleteImageUrl } from "@/lib/supabase-storage";
 import { isBrandNewCondition } from "@/lib/products";
+import { normalizeBrandList } from "@/lib/product-brands";
 import { decodeCropSettings, encodeCropSettings } from "@/lib/image-crop";
 import { uniqueSlugFromTitle } from "@/lib/slug";
 
@@ -16,6 +17,8 @@ type DbProduct = {
   original_price: number | null;
   condition: string;
   brand: string;
+  brand_secondary?: string | null;
+  brands?: string[] | null;
   badge: string;
   sizes: string[];
   img: string;
@@ -78,6 +81,15 @@ function mapClothingType(row: DbProduct): ClothingType | undefined {
   return inferClothingType(row.title, row.description ?? "");
 }
 
+function mapProductBrands(row: Pick<DbProduct, "brand" | "brand_secondary" | "brands">) {
+  const brands = normalizeBrandList(row.brands, row.brand, row.brand_secondary);
+  return {
+    brand: brands[0] ?? row.brand,
+    brandSecondary: brands[1],
+    brands,
+  };
+}
+
 function mapProduct(row: DbProduct, images: ProductImage[] = []): Product {
   const sorted = [...images].sort((a, b) => a.sortOrder - b.sortOrder);
   const primaryImg = sorted[0]?.imageUrl ?? row.img ?? "";
@@ -91,7 +103,7 @@ function mapProduct(row: DbProduct, images: ProductImage[] = []): Product {
     originalPrice: row.original_price ? Number(row.original_price) : undefined,
     storeDiscount: Boolean(row.store_discount),
     condition: row.condition,
-    brand: row.brand,
+    ...mapProductBrands(row),
     badge: row.badge,
     sizes: Array.isArray(row.sizes) ? row.sizes : [],
     img: primaryImg,
@@ -137,6 +149,8 @@ export function productToDbRow(
 ) {
   const shortcode = p.instagramUrl?.match(/\/p\/([^/]+)/)?.[1] ?? null;
   const img = primaryImg ?? p.img ?? p.images?.[0]?.imageUrl ?? "";
+  const brands = normalizeBrandList(p.brands, p.brand, p.brandSecondary);
+  const primaryBrand = brands[0] ?? p.brand ?? "Streetwear";
   return {
     slug: p.slug,
     title: p.title,
@@ -146,7 +160,9 @@ export function productToDbRow(
     price: p.price ?? 0,
     original_price: p.originalPrice ?? null,
     condition: p.condition ?? "See description",
-    brand: p.brand ?? "Streetwear",
+    brand: primaryBrand,
+    brand_secondary: brands[1] ?? null,
+    brands: brands.length ? brands : [primaryBrand],
     badge: p.badge ?? "hot",
     sizes: p.sizes ?? [],
     img,
@@ -172,9 +188,62 @@ function isMissingClothingTypeColumn(error: { message?: string; code?: string } 
   );
 }
 
-function rowWithoutClothingType(row: ReturnType<typeof productToDbRow>) {
-  const { clothing_type: _ignored, ...rest } = row;
-  return rest;
+function isMissingColumn(
+  error: { message?: string; code?: string } | null,
+  column: string,
+) {
+  if (!error) return false;
+  const msg = error.message ?? "";
+  return (
+    new RegExp(column, "i").test(msg) &&
+    (/does not exist|schema cache/i.test(msg) || error.code === "PGRST204" || error.code === "42703")
+  );
+}
+
+function isMissingBrandSecondaryColumn(error: { message?: string; code?: string } | null) {
+  return isMissingColumn(error, "brand_secondary");
+}
+
+function isMissingBrandsColumn(error: { message?: string; code?: string } | null) {
+  return isMissingColumn(error, "brands") && !isMissingBrandSecondaryColumn(error);
+}
+
+function stripMissingProductColumns(
+  row: Record<string, unknown>,
+  error: { message?: string; code?: string } | null,
+) {
+  const next = { ...row };
+  let changed = false;
+  if (isMissingClothingTypeColumn(error) && "clothing_type" in next) {
+    delete next.clothing_type;
+    changed = true;
+  }
+  if (isMissingBrandsColumn(error) && "brands" in next) {
+    delete next.brands;
+    changed = true;
+  }
+  if (isMissingBrandSecondaryColumn(error) && "brand_secondary" in next) {
+    delete next.brand_secondary;
+    changed = true;
+  }
+  return changed ? next : null;
+}
+
+async function writeProductRow<T>(
+  row: ReturnType<typeof productToDbRow>,
+  write: (
+    next: Record<string, unknown>,
+  ) => PromiseLike<{ data: T | null; error: { message?: string; code?: string } | null }>,
+) {
+  let current: Record<string, unknown> = { ...row };
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const result = await write(current);
+    if (!result.error) return result;
+    const stripped = stripMissingProductColumns(current, result.error);
+    if (!stripped) return result;
+    current = stripped;
+  }
+  return write(current);
 }
 
 export function validateCategory(category: string): category is ProductCategory {
@@ -301,6 +370,8 @@ export type CreateProductInput = {
   category: ProductCategory;
   clothingType?: ClothingType | null;
   brand: string;
+  brandSecondary?: string | null;
+  brands?: string[] | null;
   badge?: string;
   sizes?: string[];
   price?: number;
@@ -335,6 +406,8 @@ export async function createProduct(input: CreateProductInput): Promise<Product>
       clothingType:
         input.category === "clothing" ? (input.clothingType ?? undefined) : undefined,
       brand: input.brand,
+      brandSecondary: input.brandSecondary ?? undefined,
+      brands: input.brands ?? undefined,
       badge: input.badge,
       sizes: input.sizes,
       price: input.price,
@@ -351,15 +424,12 @@ export async function createProduct(input: CreateProductInput): Promise<Product>
     primaryImg,
   );
 
-  let { data, error } = await supabase.from("products").insert(row).select().single();
-  if (isMissingClothingTypeColumn(error)) {
-    const retry = await supabase.from("products").insert(rowWithoutClothingType(row)).select().single();
-    data = retry.data;
-    error = retry.error;
-  }
-  if (error) {
+  const { data, error } = await writeProductRow<DbProduct>(row, (next) =>
+    supabase.from("products").insert(next).select().single(),
+  );
+  if (error || !data) {
     console.error("[createProduct] insert error:", JSON.stringify(error));
-    throw error;
+    throw error ?? new Error("Create failed");
   }
 
   if (input.images?.length) {
@@ -407,6 +477,9 @@ export async function updateProduct(id: number, input: UpdateProductInput): Prom
         ? ("clothingType" in input ? (input.clothingType ?? undefined) : existing.clothingType)
         : undefined,
     brand: input.brand ?? existing.brand,
+    brandSecondary:
+      "brandSecondary" in input ? (input.brandSecondary ?? undefined) : existing.brandSecondary,
+    brands: "brands" in input ? (input.brands ?? undefined) : existing.brands,
     badge: input.badge ?? existing.badge,
     sizes: input.sizes ?? existing.sizes,
     price: input.price ?? existing.price,
@@ -433,11 +506,9 @@ export async function updateProduct(id: number, input: UpdateProductInput): Prom
 
   const row = productToDbRow(merged, primaryImg);
   const supabase = getSupabaseAdmin();
-  let { error } = await supabase.from("products").update(row).eq("id", id);
-  if (isMissingClothingTypeColumn(error)) {
-    const retry = await supabase.from("products").update(rowWithoutClothingType(row)).eq("id", id);
-    error = retry.error;
-  }
+  const { error } = await writeProductRow(row, (next) =>
+    supabase.from("products").update(next).eq("id", id),
+  );
   if (error) throw error;
 
   const cropById = new Map(

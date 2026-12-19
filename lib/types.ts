@@ -71,6 +71,10 @@ export interface Product {
   storeDiscount?: boolean;
   condition: string;
   brand: string;
+  /** Optional second brand for collabs. Empty means the item belongs to one brand. */
+  brandSecondary?: string;
+  /** All brands for this item. The first entry is the primary `brand`. */
+  brands?: string[];
   badge: string;
   sizes: string[];
   img: string;

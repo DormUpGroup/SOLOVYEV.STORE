@@ -26,6 +26,7 @@ export function revalidateStore(productSlug?: string): void {
     revalidateTag(STORE_TAG);
     revalidatePath("/", "layout");
     revalidatePath("/product", "layout");
+    revalidatePath("/brand", "layout");
     for (const path of REVALIDATE_PATHS) {
       revalidatePath(path);
     }

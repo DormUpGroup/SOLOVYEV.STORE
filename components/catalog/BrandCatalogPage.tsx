@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import type { ProductCategory } from "@/lib/types";
+import type { Product, ProductCategory } from "@/lib/types";
 import { Header } from "@/components/layout/Header";
 import { CatalogSection } from "@/components/catalog/CatalogSection";
 import {
@@ -18,9 +18,10 @@ import { useI18n } from "@/components/providers/I18nProvider";
 
 interface BrandCatalogPageProps {
   brandName: string;
+  products: Product[];
 }
 
-export function BrandCatalogPage({ brandName }: BrandCatalogPageProps) {
+export function BrandCatalogPage({ brandName, products }: BrandCatalogPageProps) {
   const [activeCategory, setActiveCategory] = useState<"all" | ProductCategory>("all");
   const { dict } = useI18n();
   const { catalog } = dict;
@@ -46,6 +47,7 @@ export function BrandCatalogPage({ brandName }: BrandCatalogPageProps) {
           onCategoryChange={setActiveCategory}
           initialBrand={brandName}
           brandPageTitle={brandName}
+          productsOverride={products}
         />
       </main>
       <MinimalFooter />

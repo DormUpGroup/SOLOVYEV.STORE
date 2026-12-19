@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import {
   formatPrice,
   formatPriceOrDm,
+  formatProductBrand,
   isProductUnavailable,
 } from "@/lib/products";
 import { absoluteProductImageUrl } from "@/lib/product-image";
@@ -33,17 +34,18 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     storeDiscountPercentFor(product.storeDiscount, config.globalDiscountPercent),
   );
   const priceLabel = product.price > 0 ? formatPrice(salePrice) : formatPriceOrDm(product.price);
+  const brandLabel = formatProductBrand(product);
 
   return {
     title: product.title,
     description: product.description
       ? product.description.slice(0, 160)
-      : `${product.brand} — ${product.condition}. ${priceLabel}. Authentic streetwear at SOLOVYEV STORE.`,
+      : `${brandLabel} — ${product.condition}. ${priceLabel}. Authentic streetwear at SOLOVYEV STORE.`,
     openGraph: {
       title: product.title,
       description: product.description
         ? product.description.slice(0, 160)
-        : `${product.brand} — ${priceLabel}`,
+        : `${brandLabel} — ${priceLabel}`,
       images: ogImage ? [{ url: ogImage, width: 800, height: 800 }] : [],
       url: `${siteUrl}/product/${product.slug}`,
     },
@@ -75,8 +77,8 @@ export default async function ProductPage({ params }: PageProps) {
     "@type": "Product",
     name: product.title,
     ...(imageUrl ? { image: imageUrl } : {}),
-    description: product.description || `${product.brand} — ${product.condition}`,
-    brand: { "@type": "Brand", name: product.brand },
+    description: product.description || `${formatProductBrand(product)} — ${product.condition}`,
+    brand: { "@type": "Brand", name: formatProductBrand(product) },
     offers: {
       "@type": "Offer",
       priceCurrency: config.currency.code,

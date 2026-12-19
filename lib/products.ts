@@ -1,11 +1,25 @@
 import brandLogosData from "@/data/brand-logos.json";
 import { isScheduledPublication } from "./product-publication";
+import {
+  countProductsForBrand,
+  getAvailableBrandNames,
+  getProductBrands,
+  productHasBrand,
+} from "./product-brands";
 import type {
   ActiveFilters,
   Product,
   ProductStatus,
   StoreConfig,
 } from "./types";
+
+export {
+  formatProductBrand,
+  getProductBrands,
+  normalizeBrandList,
+  normalizeBrandSecondary,
+  productHasBrand,
+} from "./product-brands";
 
 export const brandLogos = brandLogosData as Record<string, string>;
 /** Bump when brand logo files change to bust browser/CDN cache. */
@@ -112,8 +126,7 @@ export function brandToSlug(brand: string): string {
 }
 
 export function getAvailableBrands(items: Product[]): string[] {
-  const brands = new Set(items.map((p) => p.brand.trim()));
-  return Array.from(brands).sort((a, b) => a.localeCompare(b));
+  return getAvailableBrandNames(items);
 }
 
 export function getBrandBySlug(
@@ -141,7 +154,7 @@ export function getBrandLogoPath(brand: string): string {
 }
 
 export function getBrandProductCount(brand: string, items: Product[]): number {
-  return items.filter((p) => p.brand.trim() === brand).length;
+  return countProductsForBrand(brand, items);
 }
 
 export interface BrandDirectoryEntry {
@@ -175,7 +188,7 @@ export function filterProducts(
   }
 
   if (filters.brand) {
-    result = result.filter((p) => p.brand.trim() === filters.brand);
+    result = result.filter((p) => productHasBrand(p, filters.brand));
   }
 
   if (filters.search.trim()) {
@@ -183,7 +196,7 @@ export function filterProducts(
     result = result.filter(
       (p) =>
         p.title.toLowerCase().includes(q) ||
-        p.brand.toLowerCase().includes(q) ||
+        getProductBrands(p).some((brand) => brand.toLowerCase().includes(q)) ||
         p.category.toLowerCase().includes(q) ||
         (p.description?.toLowerCase().includes(q) ?? false),
     );

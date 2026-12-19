@@ -5,6 +5,7 @@ import Image from "next/image";
 import {
   formatPrice,
   formatPriceOrDm,
+  formatProductBrand,
   isProductUnavailable,
 } from "@/lib/products";
 import { useStore } from "@/components/providers/StoreProvider";
@@ -204,7 +205,7 @@ export function QuickViewModal() {
               <div className="spec-row">
                 <span className="spec-label">{product.brand}</span>
                 <span className="spec-val" id="modal-product-brand">
-                  {selectedProduct.brand}
+                  {formatProductBrand(selectedProduct)}
                 </span>
               </div>
             </div>

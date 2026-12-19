@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   formatPrice,
   formatPriceOrDm,
+  formatProductBrand,
   getStatusLabel,
 } from "@/lib/products";
 import { productImageCropStyle } from "@/lib/image-crop";
@@ -115,7 +116,7 @@ export function ProductPageDetails({
           ) : null}
         </div>
         <div className="product-page-details">
-          <p className="product-page-brand">{product.brand}</p>
+          <p className="product-page-brand">{formatProductBrand(product)}</p>
           <h1>{product.title}</h1>
           <div className="modal-price-row">
             <p className="modal-price">

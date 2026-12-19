@@ -13,8 +13,8 @@ import { SellTradeModal } from "@/components/modals/SellTradeModal";
 import { FaqModal } from "@/components/modals/FaqModal";
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { getBrandsDirectory } from "@/lib/products";
-import { useStore } from "@/components/providers/StoreProvider";
 import { useI18n } from "@/components/providers/I18nProvider";
+import type { Product } from "@/lib/types";
 
 function BrandMiniLogo({ name, logo }: { name: string; logo: string }) {
   const [failed, setFailed] = useState(false);
@@ -43,8 +43,7 @@ function BrandMiniLogo({ name, logo }: { name: string; logo: string }) {
   );
 }
 
-export function BrandsPageClient() {
-  const { products } = useStore();
+export function BrandsPageClient({ products }: { products: Product[] }) {
   const { dict } = useI18n();
   const brands = getBrandsDirectory(products);
   const [query, setQuery] = useState("");

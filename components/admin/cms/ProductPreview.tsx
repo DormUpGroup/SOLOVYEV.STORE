@@ -3,6 +3,7 @@
 import type { Product, ProductImage } from "@/lib/types";
 import { AdminProductImage } from "@/lib/admin-images";
 import { compareAtPrice, stackedUnitPrice } from "@/lib/global-discount";
+import { formatProductBrand } from "@/lib/product-brands";
 
 interface ProductPreviewProps {
   product: Partial<Product> & { title: string; brand: string; price: number };
@@ -57,7 +58,7 @@ export function ProductPreview({ product, images, globalDiscountPercent = 0 }: P
             ) : null}
           </div>
           <div className="p-4">
-            <p className="text-xs text-admin-muted">{product.brand}</p>
+            <p className="text-xs text-admin-muted">{formatProductBrand(product)}</p>
             <p className="font-semibold">{product.title || "Product title"}</p>
             <p className="mt-1">
               {product.price > 0 ? `₪${customerPrice}` : "—"}

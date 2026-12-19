@@ -11,6 +11,7 @@ import {
   validateStatus,
 } from "@/lib/supabase-products";
 import type { ClothingType } from "@/lib/clothing-types";
+import { normalizeBrandList } from "@/lib/product-brands";
 import type { ProductCategory, ProductStatus } from "@/lib/types";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -21,6 +22,8 @@ type PutBody = {
   category?: ProductCategory;
   clothingType?: ClothingType | null;
   brand?: string;
+  brandSecondary?: string | null;
+  brands?: string[] | null;
   badge?: string;
   sizes?: string[];
   price?: number;
@@ -73,6 +76,12 @@ export async function PUT(request: Request, context: RouteContext) {
   }
   if (body.publishAt !== undefined && !isValidPublicationTime(body.publishAt)) {
     return NextResponse.json({ error: "Choose a valid future publication time" }, { status: 400 });
+  }
+  if (
+    ("brands" in body || "brand" in body || "brandSecondary" in body) &&
+    !normalizeBrandList(body.brands, body.brand, body.brandSecondary).length
+  ) {
+    return NextResponse.json({ error: "At least one brand is required" }, { status: 400 });
   }
 
   let product;

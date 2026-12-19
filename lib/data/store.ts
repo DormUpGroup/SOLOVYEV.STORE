@@ -5,9 +5,9 @@ import faqData from "@/data/faq.json";
 import { createServiceClient } from "@/utils/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { normalizeStoreConfig } from "@/lib/store-config";
-import { getProducts, getProductBySlugFromStore, STORE_TAG } from "@/lib/products-server";
+import { getProducts, getBrandCatalogProducts, getProductBySlugFromStore, STORE_TAG } from "@/lib/products-server";
 
-export { STORE_TAG, getProducts, getProductBySlugFromStore };
+export { STORE_TAG, getProducts, getBrandCatalogProducts, getProductBySlugFromStore };
 export { productToDbRow } from "@/lib/supabase-products";
 export { isSupabaseConfigured };
 

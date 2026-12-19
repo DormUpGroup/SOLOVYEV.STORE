@@ -12,6 +12,7 @@ import {
   parseLocalPublicationInput,
   PUBLICATION_TIME_ZONE_LABEL,
 } from "@/lib/product-publication";
+import { getAvailableBrandNames, normalizeBrandList } from "@/lib/product-brands";
 import { ProductList } from "./ProductList";
 import { GlobalDiscountBar } from "./GlobalDiscountBar";
 import { ProductForm, emptyFormProduct, type FormProduct, type PublicationEdit } from "./ProductForm";
@@ -67,6 +68,7 @@ export function AdminClient({
   const [isBulkBusy, setIsBulkBusy] = useState(false);
   const selectedIds = selectionPurpose === "publication" ? publicationIds : discountIds;
   const setSelectedIds = selectionPurpose === "publication" ? setPublicationIds : setDiscountIds;
+  const availableBrands = useMemo(() => getAvailableBrandNames(products), [products]);
   const storeDiscountKey = products
     .filter((product) => product.storeDiscount)
     .map((product) => product.id)
@@ -206,6 +208,16 @@ export function AdminClient({
       publishAt = null;
     }
 
+    const brands = normalizeBrandList(
+      formProduct.brands,
+      formProduct.brand,
+      formProduct.brandSecondary,
+    );
+    if (!brands.length) {
+      flash("Select at least one brand.", false);
+      return;
+    }
+
     setIsBusy(true);
     setSlugError("");
     try {
@@ -217,7 +229,9 @@ export function AdminClient({
         slug: formProduct.slug,
         category: formProduct.category,
         clothingType: formProduct.category === "clothing" ? (formProduct.clothingType ?? null) : null,
-        brand: formProduct.brand,
+        brand: brands[0],
+        brandSecondary: brands[1] ?? null,
+        brands,
         badge: formProduct.badge,
         sizes: formProduct.sizes,
         price: formProduct.price,
@@ -494,6 +508,7 @@ export function AdminClient({
         product={formProduct}
         config={storeConfig}
         images={formImages}
+        availableBrands={availableBrands}
         slugError={slugError}
         isBusy={isBusy || isBulkBusy}
         onChange={(p) => {

@@ -23,6 +23,7 @@ import type { Product, ProductCategory } from "@/lib/types";
 import { AdminProductImage } from "@/lib/admin-images";
 import { stackedUnitPrice, storeDiscountPercentFor } from "@/lib/global-discount";
 import { formatPublicationTime, isScheduledPublication } from "@/lib/product-publication";
+import { formatProductBrand, getProductBrands, productHasBrand } from "@/lib/product-brands";
 
 const STATUS_LABELS: Record<Product["status"], string> = {
   available: "Available",
@@ -130,7 +131,7 @@ function ProductRow({
         <div className="min-w-0 flex-1">
           <p className="font-semibold leading-snug [overflow-wrap:anywhere] md:truncate">{product.title}</p>
           <p className="text-xs text-admin-muted [overflow-wrap:anywhere]">
-            #{product.id} · {product.brand}
+            #{product.id} · {formatProductBrand(product)}
           </p>
         </div>
       </div>
@@ -256,17 +257,19 @@ export function ProductList({
   );
 
   const brands = useMemo(
-    () => [...new Set(products.map((p) => p.brand))].sort(),
+    () => [...new Set(products.flatMap((p) => getProductBrands(p)))].sort(),
     [products],
   );
 
   const filtered = useMemo(() => {
     let list = products;
-    if (brandFilter) list = list.filter((p) => p.brand === brandFilter);
+    if (brandFilter) list = list.filter((p) => productHasBrand(p, brandFilter));
     if (search) {
       const q = search.toLowerCase();
       list = list.filter(
-        (p) => p.title.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q),
+        (p) =>
+          p.title.toLowerCase().includes(q) ||
+          getProductBrands(p).some((brand) => brand.toLowerCase().includes(q)),
       );
     }
     return list;

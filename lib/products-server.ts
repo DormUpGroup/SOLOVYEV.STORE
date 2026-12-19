@@ -58,6 +58,34 @@ export const getBrandNewProducts = unstable_cache(
   { tags: [STORE_TAG], revalidate: 60 },
 );
 
+function mergeProductsById(...lists: Product[][]): Product[] {
+  const seen = new Set<number>();
+  const merged: Product[] = [];
+  for (const list of lists) {
+    for (const product of list) {
+      if (seen.has(product.id)) continue;
+      seen.add(product.id);
+      merged.push(product);
+    }
+  }
+  return merged;
+}
+
+async function fetchBrandCatalogProducts(): Promise<Product[]> {
+  const [catalog, brandNew, madeToOrder] = await Promise.all([
+    fetchProductsCached(),
+    getBrandNewProducts(),
+    getMadeToOrderProducts(),
+  ]);
+  return mergeProductsById(catalog, brandNew, madeToOrder);
+}
+
+export const getBrandCatalogProducts = unstable_cache(
+  fetchBrandCatalogProducts,
+  ["store-brand-catalog-products"],
+  { tags: [STORE_TAG], revalidate: 60 },
+);
+
 export const getProductBySlugFromStore = cache(async (slug: string): Promise<Product | undefined> => {
   if (isSupabaseConfigured() && hasSupabaseServiceRole()) {
     return (await fetchProductBySlug(slug)) ?? undefined;

@@ -5,6 +5,7 @@ import {
   formatConditionScore,
   formatPrice,
   formatPriceOrDm,
+  formatProductBrand,
   getStatusLabel,
   isProductUnavailable,
 } from "@/lib/products";
@@ -88,6 +89,7 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
         <Link href={href} className="product-title-link">
           <h3 className="product-title">{product.title}</h3>
         </Link>
+        <p className="product-category">{formatProductBrand(product)}</p>
 
         <div className="product-footer">
           <div className="product-price-block">

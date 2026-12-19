@@ -1,13 +1,13 @@
 import type { MetadataRoute } from "next";
 import { brandToSlug, getAvailableBrands } from "@/lib/products";
-import { getProducts } from "@/lib/data/store";
+import { getBrandCatalogProducts } from "@/lib/data/store";
 
 export const dynamic = "force-dynamic";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://solovyev.store";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const products = await getProducts();
+  const products = await getBrandCatalogProducts();
 
   const productUrls = products.map((product) => ({
     url: `${siteUrl}/product/${product.slug}`,

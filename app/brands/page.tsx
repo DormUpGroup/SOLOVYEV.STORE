@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { BrandsPageClient } from "@/components/pages/BrandsPageClient";
 import { getBrandsDirectory } from "@/lib/products";
-import { getProducts } from "@/lib/data/store";
+import { getBrandCatalogProducts } from "@/lib/data/store";
 import "@/styles/brands.css";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://solovyev.store";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const products = await getProducts();
+  const products = await getBrandCatalogProducts();
   const brands = getBrandsDirectory(products);
 
   return {
@@ -23,6 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function BrandsPage() {
-  return <BrandsPageClient />;
+export default async function BrandsPage() {
+  const products = await getBrandCatalogProducts();
+  return <BrandsPageClient products={products} />;
 }
