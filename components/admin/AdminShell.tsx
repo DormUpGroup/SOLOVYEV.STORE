@@ -22,6 +22,9 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Product, StoreConfig } from "@/lib/types";
+import { getAvailableBrandNames } from "@/lib/product-brands";
+import { countBrandsMissingLogo, type BrandLogoMap } from "@/lib/products";
+import { fetchAdminBrandLogos } from "@/lib/admin-brand-logo-upload-client";
 import { AdminClient } from "@/components/admin/cms/AdminClient";
 import { LegacyTabs } from "@/components/admin/legacy/LegacyTabs";
 import { UsersTab } from "@/components/admin/commerce/UsersTab";
@@ -89,6 +92,9 @@ export function AdminShell({ initialProducts }: AdminShellProps) {
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [config, setConfig] = useState<StoreConfig | null>(null);
   const [products, setProducts] = useState(initialProducts);
+  const [uploadedLogos, setUploadedLogos] = useState<BrandLogoMap>({});
+  const [logosReady, setLogosReady] = useState(false);
+  const [unseenOrderCount, setUnseenOrderCount] = useState(0);
 
   const showToast = useCallback((msg: string, ok = true) => {
     setToast({ msg, ok });
@@ -102,19 +108,61 @@ export function AdminShell({ initialProducts }: AdminShellProps) {
       .catch(() => undefined);
   }, []);
 
+  const refreshLogos = useCallback(async () => {
+    try {
+      setUploadedLogos(await fetchAdminBrandLogos());
+    } catch {
+      /* Keep the last known logo map if the refresh fails. */
+    } finally {
+      setLogosReady(true);
+    }
+  }, []);
+
+  const refreshUnseenOrders = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/orders/unseen");
+      const json = (await res.json()) as { count?: number };
+      if (!res.ok) return;
+      setUnseenOrderCount(Math.max(0, Number(json.count) || 0));
+    } catch {
+      /* Keep the last known unseen count if the poll fails. */
+    }
+  }, []);
+
   const refreshProducts = useCallback(async () => {
     const res = await fetch("/api/admin/products");
     if (!res.ok) {
       showToast("Failed to load products", false);
-      return;
+    } else {
+      const json = await res.json();
+      setProducts(json.products ?? []);
     }
-    const json = await res.json();
-    setProducts(json.products ?? []);
-  }, [showToast]);
+    await refreshLogos();
+    await refreshUnseenOrders();
+  }, [refreshLogos, refreshUnseenOrders, showToast]);
 
   useEffect(() => {
     void refreshProducts();
   }, [refreshProducts]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void refreshUnseenOrders();
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [refreshUnseenOrders]);
+
+  const missingLogoCount = logosReady
+    ? countBrandsMissingLogo(getAvailableBrandNames(products), uploadedLogos)
+    : 0;
+
+  const rememberUploadedLogo = useCallback((slug: string, logoUrl: string) => {
+    setUploadedLogos((prev) => ({ ...prev, [slug]: logoUrl }));
+  }, []);
+
+  const rememberOrderSeen = useCallback(() => {
+    setUnseenOrderCount((count) => Math.max(0, count - 1));
+  }, []);
 
   const publish = async () => {
     const res = await fetch("/api/admin/publish", { method: "POST" });
@@ -165,9 +213,22 @@ export function AdminShell({ initialProducts }: AdminShellProps) {
                     type="button"
                     className={`${styles.navBtn} ${tab === t ? styles.navBtnActive : ""}`}
                     onClick={() => selectTab(t)}
+                    aria-label={
+                      t === "brands" && missingLogoCount > 0
+                        ? `Brands, ${missingLogoCount} logos missing`
+                        : t === "orders" && unseenOrderCount > 0
+                          ? `Orders, ${unseenOrderCount} new`
+                          : undefined
+                    }
                   >
                     <Icon size={18} strokeWidth={1.75} />
                     {TAB_LABELS[t]}
+                    {t === "brands" && missingLogoCount > 0 ? (
+                      <span className={styles.navBadge}>{missingLogoCount}</span>
+                    ) : null}
+                    {t === "orders" && unseenOrderCount > 0 ? (
+                      <span className={styles.navBadge}>{unseenOrderCount}</span>
+                    ) : null}
                   </button>
                 );
               })}
@@ -224,6 +285,7 @@ export function AdminShell({ initialProducts }: AdminShellProps) {
               config={config}
               onProductsChange={setProducts}
               onConfigChange={setConfig}
+              onBrandLogoUploaded={rememberUploadedLogo}
               mode={
                 tab === "made_to_order"
                   ? "made_to_order"
@@ -235,11 +297,21 @@ export function AdminShell({ initialProducts }: AdminShellProps) {
           ) : tab === "users" ? (
             <UsersTab showToast={showToast} />
           ) : tab === "orders" ? (
-            <OrdersTab showToast={showToast} />
+            <OrdersTab
+              showToast={showToast}
+              onOrderSeen={rememberOrderSeen}
+              onUnseenOrdersRefresh={refreshUnseenOrders}
+            />
           ) : tab === "reporting" ? (
             <ReportingTab showToast={showToast} />
           ) : tab === "brands" ? (
-            <BrandsTab products={products} showToast={showToast} />
+            <BrandsTab
+              products={products}
+              uploadedLogos={uploadedLogos}
+              logosReady={logosReady}
+              showToast={showToast}
+              onLogoUploaded={rememberUploadedLogo}
+            />
           ) : (
             <LegacyTabs
               tab={tab}

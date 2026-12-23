@@ -72,6 +72,7 @@ export interface AdminOrderRow {
   itemCount: number;
   createdAt: string;
   updatedAt: string;
+  adminSeenAt: string | null;
 }
 
 export interface AdminOrderDetail extends AdminOrderRow {

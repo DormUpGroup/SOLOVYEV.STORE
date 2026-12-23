@@ -44,7 +44,21 @@ type OrderRow = {
   assignee?: string | null;
   created_at: string;
   updated_at: string;
+  admin_seen_at?: string | null;
 };
+
+const ADMIN_ORDER_LIST_SELECT =
+  "id,user_id,order_ref,status,currency_code,currency_symbol,subtotal,discount_percent,discount_amount,created_at,updated_at,admin_seen_at,order_items(id)";
+const ADMIN_ORDER_LIST_SELECT_LEGACY =
+  "id,user_id,order_ref,status,currency_code,currency_symbol,subtotal,discount_percent,discount_amount,created_at,updated_at,order_items(id)";
+
+function isMissingAdminSeenColumn(
+  error: { message?: string; code?: string; details?: string; hint?: string } | null,
+): boolean {
+  if (!error) return false;
+  const text = `${error.message ?? ""} ${error.details ?? ""} ${error.hint ?? ""} ${error.code ?? ""}`;
+  return /admin_seen_at/i.test(text);
+}
 
 type OrderItemRow = {
   id: number;
@@ -91,6 +105,7 @@ function mapOrderRow(
     itemCount,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    adminSeenAt: row.admin_seen_at === undefined ? row.updated_at : row.admin_seen_at,
   };
 }
 
@@ -220,14 +235,23 @@ export async function getAdminUser(id: string): Promise<AdminUserDetail | null> 
       cartItemsCount: 0,
     } satisfies AdminUserRow);
 
-  const { data: orders, error: ordersError } = await admin
+  let { data: orders, error: ordersError } = await admin
     .from("orders")
-    .select(
-      "id,user_id,order_ref,status,currency_code,currency_symbol,subtotal,discount_percent,discount_amount,created_at,updated_at,order_items(id)",
-    )
+    .select(ADMIN_ORDER_LIST_SELECT)
     .eq("user_id", id)
     .order("created_at", { ascending: false })
     .limit(20);
+
+  if (ordersError && isMissingAdminSeenColumn(ordersError)) {
+    const fallback = await admin
+      .from("orders")
+      .select(ADMIN_ORDER_LIST_SELECT_LEGACY)
+      .eq("user_id", id)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    orders = fallback.data as typeof orders;
+    ordersError = fallback.error;
+  }
 
   if (ordersError) throw new Error(ordersError.message);
 
@@ -253,31 +277,33 @@ export async function listAdminOrders(options: {
   const to = from + limit - 1;
   const search = options.search?.trim() ?? "";
 
-  let query = admin
-    .from("orders")
-    .select(
-      "id,user_id,order_ref,status,currency_code,currency_symbol,subtotal,discount_percent,discount_amount,created_at,updated_at,order_items(id)",
-      { count: "exact" },
-    )
-    .order("created_at", { ascending: false })
-    .range(from, to);
+  const runListQuery = (select: string) => {
+    let query = admin
+      .from("orders")
+      .select(select, { count: "exact" })
+      .order("created_at", { ascending: false })
+      .range(from, to);
 
-  if (options.status && isOrderStatus(options.status)) {
-    query = query.eq("status", options.status);
-  }
-  if (options.since) {
-    query = query.gte("created_at", options.since);
-  }
-  if (search) {
-    const escaped = search.replace(/[%_,]/g, "");
-    // Search by order_ref; email search handled after join if needed
-    query = query.ilike("order_ref", `%${escaped}%`);
-  }
+    if (options.status && isOrderStatus(options.status)) {
+      query = query.eq("status", options.status);
+    }
+    if (options.since) {
+      query = query.gte("created_at", options.since);
+    }
+    if (search) {
+      const escaped = search.replace(/[%_,]/g, "");
+      query = query.ilike("order_ref", `%${escaped}%`);
+    }
+    return query;
+  };
 
-  const { data, error, count } = await query;
+  let { data, error, count } = await runListQuery(ADMIN_ORDER_LIST_SELECT);
+  if (error && isMissingAdminSeenColumn(error)) {
+    ({ data, error, count } = await runListQuery(ADMIN_ORDER_LIST_SELECT_LEGACY));
+  }
   if (error) throw new Error(error.message);
 
-  let orderRows = (data ?? []) as Array<OrderRow & { order_items?: { id: number }[] }>;
+  let orderRows = ((data ?? []) as unknown) as Array<OrderRow & { order_items?: { id: number }[] }>;
 
   // If search looks like email/name, also find matching users and re-query
   if (search && search.includes("@")) {
@@ -289,17 +315,26 @@ export async function listAdminOrders(options: {
     if (userIds.length) {
       let emailQuery = admin
         .from("orders")
-        .select(
-          "id,user_id,order_ref,status,currency_code,currency_symbol,subtotal,discount_percent,discount_amount,created_at,updated_at,order_items(id)",
-          { count: "exact" },
-        )
+        .select(ADMIN_ORDER_LIST_SELECT, { count: "exact" })
         .in("user_id", userIds)
         .order("created_at", { ascending: false })
         .range(from, to);
       if (options.status && isOrderStatus(options.status)) {
         emailQuery = emailQuery.eq("status", options.status);
       }
-      const emailRes = await emailQuery;
+      let emailRes = await emailQuery;
+      if (emailRes.error && isMissingAdminSeenColumn(emailRes.error)) {
+        let legacyEmailQuery = admin
+          .from("orders")
+          .select(ADMIN_ORDER_LIST_SELECT_LEGACY, { count: "exact" })
+          .in("user_id", userIds)
+          .order("created_at", { ascending: false })
+          .range(from, to);
+        if (options.status && isOrderStatus(options.status)) {
+          legacyEmailQuery = legacyEmailQuery.eq("status", options.status);
+        }
+        emailRes = (await legacyEmailQuery) as typeof emailRes;
+      }
       if (!emailRes.error && emailRes.data) {
         orderRows = emailRes.data as Array<OrderRow & { order_items?: { id: number }[] }>;
         const userIdsAll = [...new Set(orderRows.map((o) => o.user_id))];
@@ -346,13 +381,25 @@ async function loadProfilesMap(userIds: string[]) {
 
 export async function getAdminOrder(id: string): Promise<AdminOrderDetail | null> {
   const admin = createServiceClient();
-  const { data, error } = await admin
+  let { data, error } = await admin
     .from("orders")
     .select(
-      "id,user_id,order_ref,status,currency_code,currency_symbol,subtotal,discount_percent,discount_amount,whatsapp_url,customer_phone,admin_notes,tracking_code,shipping_method,shipping_amount,card_last4,grow_transaction_id,paid_at,assignee,created_at,updated_at,order_items(*)",
+      "id,user_id,order_ref,status,currency_code,currency_symbol,subtotal,discount_percent,discount_amount,whatsapp_url,customer_phone,admin_notes,tracking_code,shipping_method,shipping_amount,card_last4,grow_transaction_id,paid_at,assignee,created_at,updated_at,admin_seen_at,order_items(*)",
     )
     .eq("id", id)
     .maybeSingle();
+
+  if (error && isMissingAdminSeenColumn(error)) {
+    const fallback = await admin
+      .from("orders")
+      .select(
+        "id,user_id,order_ref,status,currency_code,currency_symbol,subtotal,discount_percent,discount_amount,whatsapp_url,customer_phone,admin_notes,tracking_code,shipping_method,shipping_amount,card_last4,grow_transaction_id,paid_at,assignee,created_at,updated_at,order_items(*)",
+      )
+      .eq("id", id)
+      .maybeSingle();
+    data = fallback.data as typeof data;
+    error = fallback.error;
+  }
 
   if (error) throw new Error(error.message);
   if (!data) return null;
@@ -385,6 +432,38 @@ export async function getAdminOrder(id: string): Promise<AdminOrderDetail | null
     assignee: row.assignee ?? null,
     items,
   };
+}
+
+export async function countUnseenAdminOrders(): Promise<number> {
+  const admin = createServiceClient();
+  const { count, error } = await admin
+    .from("orders")
+    .select("id", { count: "exact", head: true })
+    .is("admin_seen_at", null);
+  if (error) {
+    const probe = await admin.from("orders").select("admin_seen_at").limit(1);
+    if (isMissingAdminSeenColumn(error) || isMissingAdminSeenColumn(probe.error)) return 0;
+    throw new Error(error.message || probe.error?.message || "Failed to count new orders");
+  }
+  return count ?? 0;
+}
+
+export async function markAdminOrderSeen(id: string): Promise<boolean> {
+  const admin = createServiceClient();
+  const { data, error } = await admin
+    .from("orders")
+    .update({ admin_seen_at: new Date().toISOString() })
+    .eq("id", id)
+    .is("admin_seen_at", null)
+    .select("id")
+    .maybeSingle();
+  if (error && isMissingAdminSeenColumn(error)) return true;
+  if (error) throw new Error(error.message);
+  if (data) return true;
+
+  const existing = await admin.from("orders").select("id").eq("id", id).maybeSingle();
+  if (existing.error) throw new Error(existing.error.message);
+  return Boolean(existing.data);
 }
 
 export async function updateAdminOrderStatus(

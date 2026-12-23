@@ -11,7 +11,7 @@ import {
   Tooltip,
 } from "chart.js";
 import { Line } from "react-chartjs-2";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { OrderStatus } from "@/lib/types";
 import {
   ORDER_STATUSES,
@@ -37,6 +37,8 @@ ChartJS.register(
 
 interface OrdersTabProps {
   showToast: (msg: string, ok?: boolean) => void;
+  onOrderSeen?: () => void;
+  onUnseenOrdersRefresh?: () => void;
 }
 
 const STATUS_LABELS: Record<OrderStatus | "", string> = {
@@ -44,7 +46,8 @@ const STATUS_LABELS: Record<OrderStatus | "", string> = {
   ...ORDER_STATUS_LABELS,
 };
 
-export function OrdersTab({ showToast }: OrdersTabProps) {
+export function OrdersTab({ showToast, onOrderSeen, onUnseenOrdersRefresh }: OrdersTabProps) {
+  const markingSeen = useRef(new Set<string>());
   const [orders, setOrders] = useState<AdminOrderRow[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -97,6 +100,28 @@ export function OrdersTab({ showToast }: OrdersTabProps) {
   useEffect(() => {
     void loadOrders();
   }, [loadOrders]);
+
+  const markOrderSeen = async (order: AdminOrderRow) => {
+    if (order.adminSeenAt || markingSeen.current.has(order.id)) return;
+    markingSeen.current.add(order.id);
+    setOrders((current) =>
+      current.map((row) =>
+        row.id === order.id ? { ...row, adminSeenAt: new Date().toISOString() } : row,
+      ),
+    );
+    onOrderSeen?.();
+    try {
+      const res = await fetch(`/api/admin/orders/${order.id}/seen`, { method: "POST" });
+      if (!res.ok) throw new Error("Failed to mark order seen");
+      onUnseenOrdersRefresh?.();
+    } catch {
+      markingSeen.current.delete(order.id);
+      setOrders((current) =>
+        current.map((row) => (row.id === order.id ? { ...row, adminSeenAt: null } : row)),
+      );
+      onUnseenOrdersRefresh?.();
+    }
+  };
 
   const openOrder = async (id: string) => {
     setDetailBusy(true);
@@ -337,7 +362,10 @@ export function OrdersTab({ showToast }: OrdersTabProps) {
                 orders.map((order) => (
                   <tr
                     key={order.id}
+                    className={!order.adminSeenAt ? styles.orderUnseen : undefined}
                     style={{ cursor: "pointer" }}
+                    onMouseEnter={() => void markOrderSeen(order)}
+                    onPointerDown={() => void markOrderSeen(order)}
                     onClick={() => void openOrder(order.id)}
                   >
                     <td>{order.orderRef}</td>

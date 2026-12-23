@@ -47,6 +47,13 @@ export function hasKnownBrandLogo(brand: string, uploaded?: BrandLogoMap): boole
   return hasKnownBrandLogoInMaps(brand, brandLogos, uploaded);
 }
 
+export function countBrandsMissingLogo(
+  brands: string[],
+  uploaded?: BrandLogoMap,
+): number {
+  return brands.filter((brand) => !hasKnownBrandLogo(brand, uploaded)).length;
+}
+
 export function getProductBySlug(
   items: Product[],
   slug: string,

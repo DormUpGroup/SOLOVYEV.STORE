@@ -49,6 +49,7 @@ interface AdminClientProps {
   config: StoreConfig | null;
   onProductsChange?: (products: Product[]) => void;
   onConfigChange?: (config: StoreConfig) => void;
+  onBrandLogoUploaded?: (slug: string, logoUrl: string) => void;
   mode?: AdminCatalogMode;
 }
 
@@ -57,6 +58,7 @@ export function AdminClient({
   config,
   onProductsChange,
   onConfigChange,
+  onBrandLogoUploaded,
   mode = "catalog",
 }: AdminClientProps) {
   const [products, setProducts] = useState(initialProducts);
@@ -509,6 +511,7 @@ export function AdminClient({
         config={storeConfig}
         images={formImages}
         availableBrands={availableBrands}
+        onBrandLogoUploaded={onBrandLogoUploaded}
         slugError={slugError}
         isBusy={isBusy || isBulkBusy}
         onChange={(p) => {

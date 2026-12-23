@@ -45,6 +45,7 @@ interface ProductFormProps {
   config: StoreConfig | null;
   images: TempImage[];
   availableBrands?: string[];
+  onBrandLogoUploaded?: (slug: string, logoUrl: string) => void;
   slugError?: string;
   isBusy: boolean;
   onChange: (product: FormProduct) => void;
@@ -256,6 +257,7 @@ export function ProductForm({
   config,
   images,
   availableBrands = [],
+  onBrandLogoUploaded,
   slugError,
   isBusy,
   onChange,
@@ -398,6 +400,7 @@ export function ProductForm({
                     compact
                     onUploaded={(slug, logoUrl) => {
                       setUploadedLogos((prev) => ({ ...prev, [slug]: logoUrl }));
+                      onBrandLogoUploaded?.(slug, logoUrl);
                     }}
                   />
                 </div>
