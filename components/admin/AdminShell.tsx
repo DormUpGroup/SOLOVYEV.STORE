@@ -14,6 +14,7 @@ import {
   Settings,
   LineChart,
   Store,
+  Tags,
   LogOut,
   Menu,
   RefreshCw,
@@ -26,6 +27,7 @@ import { LegacyTabs } from "@/components/admin/legacy/LegacyTabs";
 import { UsersTab } from "@/components/admin/commerce/UsersTab";
 import { OrdersTab } from "@/components/admin/commerce/OrdersTab";
 import { ReportingTab } from "@/components/admin/commerce/ReportingTab";
+import { BrandsTab } from "@/components/admin/cms/BrandsTab";
 import styles from "@/app/admin/admin.module.css";
 
 type Tab =
@@ -33,6 +35,7 @@ type Tab =
   | "catalog"
   | "made_to_order"
   | "brand_new"
+  | "brands"
   | "users"
   | "orders"
   | "reporting"
@@ -45,6 +48,7 @@ const TAB_LABELS: Record<Tab, string> = {
   catalog: "Catalog",
   made_to_order: "Made to order",
   brand_new: "Brand new",
+  brands: "Brands",
   users: "Users",
   orders: "Orders",
   reporting: "Reporting",
@@ -58,6 +62,7 @@ const TAB_ICONS: Record<Tab, LucideIcon> = {
   catalog: Package,
   made_to_order: Clock,
   brand_new: Sparkles,
+  brands: Tags,
   users: Users,
   orders: ShoppingBag,
   reporting: BarChart3,
@@ -67,7 +72,7 @@ const TAB_ICONS: Record<Tab, LucideIcon> = {
 };
 
 const NAV_GROUPS: Array<{ label: string; tabs: Tab[] }> = [
-  { label: "Store", tabs: ["catalog", "made_to_order", "brand_new"] },
+  { label: "Store", tabs: ["catalog", "made_to_order", "brand_new", "brands"] },
   { label: "Commerce", tabs: ["orders", "users", "reporting"] },
   { label: "Content", tabs: ["faq", "settings"] },
   { label: "Insights", tabs: ["overview", "analytics"] },
@@ -233,6 +238,8 @@ export function AdminShell({ initialProducts }: AdminShellProps) {
             <OrdersTab showToast={showToast} />
           ) : tab === "reporting" ? (
             <ReportingTab showToast={showToast} />
+          ) : tab === "brands" ? (
+            <BrandsTab products={products} showToast={showToast} />
           ) : (
             <LegacyTabs
               tab={tab}

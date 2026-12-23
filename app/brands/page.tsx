@@ -2,13 +2,19 @@ import type { Metadata } from "next";
 import { BrandsPageClient } from "@/components/pages/BrandsPageClient";
 import { getBrandsDirectory } from "@/lib/products";
 import { getBrandCatalogProducts } from "@/lib/data/store";
+import { getBrandLogos } from "@/lib/brand-logos";
 import "@/styles/brands.css";
+
+export const dynamic = "force-dynamic";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://solovyev.store";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const products = await getBrandCatalogProducts();
-  const brands = getBrandsDirectory(products);
+  const [products, logos] = await Promise.all([
+    getBrandCatalogProducts(),
+    getBrandLogos(),
+  ]);
+  const brands = getBrandsDirectory(products, logos);
 
   return {
     title: "Brands",
@@ -24,6 +30,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function BrandsPage() {
-  const products = await getBrandCatalogProducts();
-  return <BrandsPageClient products={products} />;
+  const [products, logos] = await Promise.all([
+    getBrandCatalogProducts(),
+    getBrandLogos(),
+  ]);
+  return <BrandsPageClient products={products} logos={logos} />;
 }

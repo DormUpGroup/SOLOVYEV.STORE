@@ -11,8 +11,16 @@ import {
   toLocalPublicationInput,
 } from "@/lib/product-publication";
 import { getProductBrands, normalizeBrandList } from "@/lib/product-brands";
+import {
+  getBrandLogoPath,
+  hasKnownBrandLogo,
+  resolveBrandSlug,
+  type BrandLogoMap,
+} from "@/lib/products";
+import { fetchAdminBrandLogos } from "@/lib/admin-brand-logo-upload-client";
 import { ImageManager, type TempImage } from "./ImageManager";
 import { ProductPreview } from "./ProductPreview";
+import { BrandLogoUpload } from "./BrandLogoUpload";
 
 const STATUSES: ProductStatus[] = [
   "available",
@@ -279,6 +287,27 @@ export function ProductForm({
       : "none";
   const selectedBrands = getProductBrands(product);
   const brandOptions = normalizeBrandList([...availableBrands, ...selectedBrands]);
+  const [uploadedLogos, setUploadedLogos] = useState<BrandLogoMap>({});
+  const [logosLoaded, setLogosLoaded] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchAdminBrandLogos()
+      .then((logos) => {
+        if (!cancelled) setUploadedLogos(logos);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setLogosLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const brandsMissingLogo = logosLoaded
+    ? selectedBrands.filter((brand) => !hasKnownBrandLogo(brand, uploadedLogos))
+    : [];
 
   const setSpecialStatus = (next: "none" | "new_drop" | "made_to_order" | "brand_new") => {
     if (next === "none") {
@@ -354,6 +383,47 @@ export function ProductForm({
               })
             }
           />
+          {brandsMissingLogo.length ? (
+            <div className="sm:col-span-2 space-y-3 rounded-lg border border-admin-border p-3">
+              <p className="text-sm font-medium text-admin-muted">Brand logo</p>
+              <p className="text-xs text-admin-muted">
+                This brand has no logo yet. Upload one and it will be trimmed, fitted, and shown on the site.
+              </p>
+              {brandsMissingLogo.map((brand) => (
+                <div key={brand} className="space-y-2">
+                  <p className="text-sm text-admin-text">{brand}</p>
+                  <BrandLogoUpload
+                    brandName={brand}
+                    slug={resolveBrandSlug(brand)}
+                    compact
+                    onUploaded={(slug, logoUrl) => {
+                      setUploadedLogos((prev) => ({ ...prev, [slug]: logoUrl }));
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+          ) : logosLoaded &&
+            selectedBrands.some((brand) => hasKnownBrandLogo(brand, uploadedLogos)) ? (
+            <div className="sm:col-span-2 flex flex-wrap gap-3">
+              {selectedBrands
+                .filter((brand) => hasKnownBrandLogo(brand, uploadedLogos))
+                .map((brand) => (
+                  <span
+                    key={brand}
+                    className="inline-flex h-10 w-[137px] items-center overflow-hidden rounded-md border border-admin-border bg-white px-1"
+                    title={brand}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={getBrandLogoPath(brand, uploadedLogos)}
+                      alt=""
+                      className="h-full w-full object-contain object-left"
+                    />
+                  </span>
+                ))}
+            </div>
+          ) : null}
           <label className="block">
             <span className="text-sm font-medium text-admin-muted">Category</span>
             <select

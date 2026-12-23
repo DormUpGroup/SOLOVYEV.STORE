@@ -6,6 +6,14 @@ import {
   getProductBrands,
   productHasBrand,
 } from "./product-brands";
+import {
+  brandNameToSlug,
+  hasKnownBrandLogo as hasKnownBrandLogoInMaps,
+  lookupBrandLogo,
+  resolveBrandLogoPath,
+  resolveBrandSlug as resolveBrandSlugFromName,
+  type BrandLogoMap,
+} from "./brand-logo-path";
 import type {
   ActiveFilters,
   Product,
@@ -25,11 +33,19 @@ export const brandLogos = brandLogosData as Record<string, string>;
 /** Bump when brand logo files change to bust browser/CDN cache. */
 export const brandLogosVersion = "2026-08-19e";
 
-const BRAND_SLUG_ALIASES: Record<string, string> = {
-  "d-and-g": "dandg",
-  "d-g": "dandg",
-  "cp-company": "c-p-company",
-};
+export type { BrandLogoMap };
+
+export function resolveBrandSlug(brand: string): string {
+  return resolveBrandSlugFromName(brand);
+}
+
+export function getStaticBrandLogoPath(brand: string): string | undefined {
+  return lookupBrandLogo(brandLogos, brand);
+}
+
+export function hasKnownBrandLogo(brand: string, uploaded?: BrandLogoMap): boolean {
+  return hasKnownBrandLogoInMaps(brand, brandLogos, uploaded);
+}
 
 export function getProductBySlug(
   items: Product[],
@@ -117,12 +133,7 @@ export function getPublicImagePath(img: string): string {
 }
 
 export function brandToSlug(brand: string): string {
-  return brand
-    .trim()
-    .toLowerCase()
-    .replace(/&/g, "and")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+  return brandNameToSlug(brand);
 }
 
 export function getAvailableBrands(items: Product[]): string[] {
@@ -138,19 +149,8 @@ export function getBrandBySlug(
   );
 }
 
-export function getBrandLogoPath(brand: string): string {
-  const slug = brandToSlug(brand);
-  const resolvedSlug = BRAND_SLUG_ALIASES[slug] ?? slug;
-  const compactSlug = resolvedSlug.replace(/-/g, "");
-
-  const path =
-    brandLogos[slug] ??
-    brandLogos[resolvedSlug] ??
-    brandLogos[compactSlug] ??
-    `/assets/brands/${resolvedSlug}.svg`;
-
-  const joiner = path.includes("?") ? "&" : "?";
-  return `${path}${joiner}v=${brandLogosVersion}`;
+export function getBrandLogoPath(brand: string, uploaded?: BrandLogoMap): string {
+  return resolveBrandLogoPath(brand, brandLogos, uploaded, brandLogosVersion);
 }
 
 export function getBrandProductCount(brand: string, items: Product[]): number {
@@ -164,12 +164,15 @@ export interface BrandDirectoryEntry {
   logo: string;
 }
 
-export function getBrandsDirectory(items: Product[]): BrandDirectoryEntry[] {
+export function getBrandsDirectory(
+  items: Product[],
+  uploaded?: BrandLogoMap,
+): BrandDirectoryEntry[] {
   return getAvailableBrands(items).map((name) => ({
     name,
     slug: brandToSlug(name),
     count: getBrandProductCount(name, items),
-    logo: getBrandLogoPath(name),
+    logo: getBrandLogoPath(name, uploaded),
   }));
 }
 

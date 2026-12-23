@@ -12,7 +12,7 @@ import { QuickViewModal } from "@/components/modals/QuickViewModal";
 import { SellTradeModal } from "@/components/modals/SellTradeModal";
 import { FaqModal } from "@/components/modals/FaqModal";
 import { CartDrawer } from "@/components/cart/CartDrawer";
-import { getBrandsDirectory } from "@/lib/products";
+import { getBrandsDirectory, type BrandLogoMap } from "@/lib/products";
 import { useI18n } from "@/components/providers/I18nProvider";
 import type { Product } from "@/lib/types";
 
@@ -28,7 +28,8 @@ function BrandMiniLogo({ name, logo }: { name: string; logo: string }) {
     );
   }
 
-  const isLocalLogo = logo.startsWith("/assets/brands/");
+  const isRemoteOrLocalLogo =
+    logo.startsWith("/assets/brands/") || logo.includes("/storage/v1/object/public/");
 
   return (
     <Image
@@ -37,15 +38,21 @@ function BrandMiniLogo({ name, logo }: { name: string; logo: string }) {
       width={137}
       height={40}
       className="brand-mini-logo-img"
-      unoptimized={isLocalLogo}
+      unoptimized={isRemoteOrLocalLogo}
       onError={() => setFailed(true)}
     />
   );
 }
 
-export function BrandsPageClient({ products }: { products: Product[] }) {
+export function BrandsPageClient({
+  products,
+  logos = {},
+}: {
+  products: Product[];
+  logos?: BrandLogoMap;
+}) {
   const { dict } = useI18n();
-  const brands = getBrandsDirectory(products);
+  const brands = getBrandsDirectory(products, logos);
   const [query, setQuery] = useState("");
   const { catalog, common } = dict;
   const filteredBrands = useMemo(() => {
@@ -86,7 +93,7 @@ export function BrandsPageClient({ products }: { products: Product[] }) {
                 String(brand.count),
               );
               return (
-                <li key={brand.slug}>
+                <li key={brand.name}>
                   <Link
                     href={`/brand/${brand.slug}`}
                     className="brand-card"
