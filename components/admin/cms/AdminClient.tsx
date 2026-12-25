@@ -557,7 +557,7 @@ export function AdminClient({
           <a href="/brand-new" target="_blank" rel="noreferrer" className="text-admin-accent underline">
             /brand-new
           </a>
-          . They are hidden from the main catalog. Items with brand-new condition in the main catalog also appear there automatically.
+          . They also appear in Shop All and the main catalog.
         </p>
       ) : null}
 

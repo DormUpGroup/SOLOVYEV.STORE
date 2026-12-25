@@ -632,7 +632,7 @@ export function ProductForm({
               checked={specialStatus === "brand_new"}
               onChange={() => setSpecialStatus("brand_new")}
             />
-            Brand new (shows on /brand-new page)
+            Brand new (shows in Shop All and on /brand-new)
           </label>
           {isPublished ? (
             <fieldset disabled={isBusy} className="w-full space-y-2 border-t border-admin-border pt-3">

@@ -114,12 +114,8 @@ export function getStatusLabel(
   return map[status];
 }
 
-export function isBrandNewCondition(condition: string): boolean {
-  return /10\s*\/\s*10|DS|deadstock|brand\s*new|חדש/i.test(condition.trim());
-}
-
 export function isBrandNewProduct(product: Product): boolean {
-  return product.status === "brand_new" || isBrandNewCondition(product.condition);
+  return product.status === "brand_new";
 }
 
 export function formatConditionScore(condition: string): string {

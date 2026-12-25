@@ -3,7 +3,6 @@ import type { ClothingType } from "@/lib/clothing-types";
 import { inferClothingType, isClothingType } from "@/lib/clothing-types";
 import { getSupabaseAdmin, hasSupabaseServiceRole, isSupabaseConfigured } from "@/lib/supabase";
 import { deleteImageUrl } from "@/lib/supabase-storage";
-import { isBrandNewCondition } from "@/lib/products";
 import { normalizeBrandList } from "@/lib/product-brands";
 import { decodeCropSettings, encodeCropSettings } from "@/lib/image-crop";
 import { uniqueSlugFromTitle } from "@/lib/slug";
@@ -59,6 +58,7 @@ const PUBLIC_CATALOG_STATUSES: ProductStatus[] = [
   "reserved",
   "sold",
   "new_drop",
+  "brand_new",
 ];
 
 function mapImage(row: DbProductImage): ProductImage {
@@ -297,28 +297,13 @@ export async function fetchMadeToOrderProducts(): Promise<Product[]> {
 export async function fetchBrandNewProducts(): Promise<Product[]> {
   if (!isSupabaseConfigured() || !hasSupabaseServiceRole()) return [];
 
-  const [byStatusResult, publicProducts] = await Promise.all([
-    publicProductQuery()
-      .eq("status", "brand_new")
-      .order("sort_order", { ascending: true })
-      .order("id", { ascending: true }),
-    fetchProductsForPublic(),
-  ]);
+  const { data, error } = await publicProductQuery()
+    .eq("status", "brand_new")
+    .order("sort_order", { ascending: true })
+    .order("id", { ascending: true });
 
-  const byStatus =
-    byStatusResult.error || !byStatusResult.data?.length
-      ? []
-      : await attachImages(byStatusResult.data as DbProduct[]);
-  const byCondition = publicProducts.filter((p) => isBrandNewCondition(p.condition));
-
-  const seen = new Set<number>();
-  const merged: Product[] = [];
-  for (const product of [...byStatus, ...byCondition]) {
-    if (seen.has(product.id)) continue;
-    seen.add(product.id);
-    merged.push(product);
-  }
-  return merged;
+  if (error || !data?.length) return [];
+  return attachImages(data as DbProduct[]);
 }
 
 export async function fetchProductsAdmin(): Promise<Product[]> {
