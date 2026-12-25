@@ -20,6 +20,9 @@ import {
   applyFirstOrderDiscount,
   FIRST_ORDER_DISCOUNT_USED_FILTER,
 } from "@/lib/first-order-discount";
+import { clientIp, createRateLimiter } from "@/lib/rate-limit";
+
+const allowGuestCheckout = createRateLimiter(10, 10 * 60 * 1000);
 
 export async function POST(request: NextRequest) {
   if (!isGrowConfigured()) {
@@ -31,7 +34,9 @@ export async function POST(request: NextRequest) {
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+  if (!user && !allowGuestCheckout(clientIp(request.headers))) {
+    return NextResponse.json({ error: "too_many" }, { status: 429 });
+  }
 
   const body = await request.json() as {
     items?: unknown;
@@ -45,17 +50,19 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid shipping method" }, { status: 400 });
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("display_name,phone,email")
-    .eq("id", user.id)
-    .maybeSingle();
+  const { data: profile } = user
+    ? await supabase
+      .from("profiles")
+      .select("display_name,phone,email")
+      .eq("id", user.id)
+      .maybeSingle()
+    : { data: null };
 
-  const customerName = growFullName(
-    (typeof body.fullName === "string" && body.fullName.trim()) ||
-      profile?.display_name ||
-      user.email,
-  );
+  const enteredName = typeof body.fullName === "string" ? body.fullName.trim() : "";
+  if (!user && !enteredName) {
+    return NextResponse.json({ error: "Name required" }, { status: 400 });
+  }
+  const customerName = growFullName(enteredName || profile?.display_name || user?.email);
   const customerPhone = israelPhoneLocal(
     (typeof body.phone === "string" && body.phone) || profile?.phone,
   );
@@ -64,15 +71,26 @@ export async function POST(request: NextRequest) {
   }
 
   const config = await getConfig();
-  const { data, error } = await supabase.rpc("create_checkout_order", {
-    p_items: items.map(({ id, size, quantity }) => ({ product_id: id, size, quantity })),
-    p_currency_code: config.currency.code,
-    p_currency_symbol: config.currency.symbol,
-    p_shipping_method: body.shippingMethod,
-    p_shipping_amount: 0,
-  });
+  const admin = createServiceClient();
+  const rpcItems = items.map(({ id, size, quantity }) => ({ product_id: id, size, quantity }));
+  const { data, error } = user
+    ? await supabase.rpc("create_checkout_order", {
+      p_items: rpcItems,
+      p_currency_code: config.currency.code,
+      p_currency_symbol: config.currency.symbol,
+      p_shipping_method: body.shippingMethod,
+      p_shipping_amount: 0,
+    })
+    : await admin.rpc("create_guest_checkout_order", {
+      p_items: rpcItems,
+      p_currency_code: config.currency.code,
+      p_currency_symbol: config.currency.symbol,
+      p_shipping_method: body.shippingMethod,
+      p_customer_name: enteredName.slice(0, 120),
+      p_customer_phone: customerPhone,
+    });
   if (error || !data?.[0]) {
-    console.error("create_checkout_order failed:", error);
+    console.error("checkout order failed:", error);
     return NextResponse.json({ error: "order_failed" }, { status: 400 });
   }
 
@@ -84,8 +102,7 @@ export async function POST(request: NextRequest) {
     discount_amount?: number;
   };
   let productSubtotal = Number(order.subtotal);
-  const admin = createServiceClient();
-  if (Number(order.discount_amount ?? 0) <= 0) {
+  if (user && Number(order.discount_amount ?? 0) <= 0) {
     const prior = await admin
       .from("orders")
       .select("id", { count: "exact", head: true })
@@ -119,6 +136,7 @@ export async function POST(request: NextRequest) {
       shipping_method: body.shippingMethod,
       shipping_amount: shippingAmount,
       customer_phone: customerPhone,
+      customer_name: (enteredName || profile?.display_name || "").slice(0, 120) || null,
     })
     .eq("id", order.order_id);
   if (shippingError) {
@@ -132,7 +150,8 @@ export async function POST(request: NextRequest) {
       orderRef: order.order_ref,
       orderId: order.order_id,
       customerName,
-      customerEmail: profile?.email ?? user.email,
+      // The Make scenario fails without an email; guests have none, so use the store inbox.
+      customerEmail: profile?.email || user?.email || process.env.GUEST_ORDER_EMAIL?.trim() || null,
       customerPhone,
     };
     session = isGrowApiConfigured()

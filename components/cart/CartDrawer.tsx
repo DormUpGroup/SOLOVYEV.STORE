@@ -14,7 +14,6 @@ import { useCart } from "@/components/providers/CartProvider";
 import { useI18n } from "@/components/providers/I18nProvider";
 import { lockBodyScroll, unlockBodyScroll } from "@/lib/scroll-lock";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { checkoutLoginHref } from "@/lib/customer-auth";
 import { applyFirstOrderDiscount } from "@/lib/first-order-discount";
 import { stackedUnitPrice, storeDiscountPercentFor } from "@/lib/global-discount";
 import { GuestDiscountLink } from "@/components/promo/GuestDiscountLink";
@@ -68,7 +67,7 @@ export function CartDrawer() {
     if (cart.length === 0) return;
     trackBeginCheckout(subtotal, cart.length);
     closeCart();
-    window.location.href = user ? "/checkout" : checkoutLoginHref("/checkout");
+    window.location.href = "/checkout";
   };
 
   if (!isOpen) return null;

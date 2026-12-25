@@ -12,8 +12,6 @@ import { useStore } from "@/components/providers/StoreProvider";
 import { trackBeginCheckout } from "@/lib/analytics";
 import type { Product } from "@/lib/types";
 import { useState } from "react";
-import { useAuth } from "@/components/providers/AuthProvider";
-import { checkoutLoginHref } from "@/lib/customer-auth";
 import { stackedUnitPrice, storeDiscountPercentFor } from "@/lib/global-discount";
 
 interface ProductPurchasePanelProps {
@@ -31,7 +29,6 @@ export function ProductPurchasePanel({
   const { dict } = useI18n();
   const { product: copy } = dict;
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
-  const { user } = useAuth();
   const unavailable = isProductUnavailable(product);
   const storePercent = storeDiscountPercentFor(product.storeDiscount, config.globalDiscountPercent);
   const salePrice = stackedUnitPrice(product.price, product.originalPrice, storePercent);
@@ -40,7 +37,7 @@ export function ProductPurchasePanel({
     if (unavailable) return;
     if (!addToCart(product.id, selectedSize || "")) return;
     trackBeginCheckout(product.price > 0 ? salePrice : product.price, 1);
-    window.location.href = user ? "/checkout" : checkoutLoginHref("/checkout");
+    window.location.href = "/checkout";
   };
 
   return (

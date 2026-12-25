@@ -119,15 +119,19 @@ function mapProduct(row: DbProduct, images: ProductImage[] = []): Product {
   };
 }
 
-async function attachImages(products: DbProduct[]): Promise<Product[]> {
+async function attachImages(
+  products: DbProduct[],
+  options: { throwOnError?: boolean } = {},
+): Promise<Product[]> {
   if (!products.length) return [];
   const supabase = getSupabaseAdmin();
   const ids = products.map((p) => p.id);
-  const { data: images } = await supabase
+  const { data: images, error } = await supabase
     .from("product_images")
     .select("*")
     .in("product_id", ids)
     .order("sort_order", { ascending: true });
+  if (error && options.throwOnError) throw new Error(`Product images read failed: ${error.message}`);
 
   const byProduct = new Map<number, ProductImage[]>();
   for (const row of (images ?? []) as DbProductImage[]) {
@@ -273,8 +277,10 @@ export async function fetchProductsForPublic(): Promise<Product[]> {
     .order("sort_order", { ascending: true })
     .order("id", { ascending: true });
 
-  if (error || !data?.length) return [];
-  return attachImages(data as DbProduct[]);
+  // Throw so unstable_cache does not store an empty catalog after a failed read.
+  if (error) throw new Error(`Public products read failed: ${error.message}`);
+  if (!data?.length) return [];
+  return attachImages(data as DbProduct[], { throwOnError: true });
 }
 
 export async function fetchNewProductsForHome(limit = 8): Promise<Product[]> {
@@ -290,8 +296,9 @@ export async function fetchMadeToOrderProducts(): Promise<Product[]> {
     .order("sort_order", { ascending: true })
     .order("id", { ascending: true });
 
-  if (error || !data?.length) return [];
-  return attachImages(data as DbProduct[]);
+  if (error) throw new Error(`Made-to-order products read failed: ${error.message}`);
+  if (!data?.length) return [];
+  return attachImages(data as DbProduct[], { throwOnError: true });
 }
 
 export async function fetchBrandNewProducts(): Promise<Product[]> {
@@ -302,8 +309,9 @@ export async function fetchBrandNewProducts(): Promise<Product[]> {
     .order("sort_order", { ascending: true })
     .order("id", { ascending: true });
 
-  if (error || !data?.length) return [];
-  return attachImages(data as DbProduct[]);
+  if (error) throw new Error(`Brand-new products read failed: ${error.message}`);
+  if (!data?.length) return [];
+  return attachImages(data as DbProduct[], { throwOnError: true });
 }
 
 export async function fetchProductsAdmin(): Promise<Product[]> {
@@ -332,8 +340,9 @@ export async function fetchProductBySlug(slug: string): Promise<Product | null> 
   const { data, error } = await publicProductQuery()
     .eq("slug", slug)
     .maybeSingle();
-  if (error || !data) return null;
-  const [product] = await attachImages([data as DbProduct]);
+  if (error) throw new Error(`Product read failed: ${error.message}`);
+  if (!data) return null;
+  const [product] = await attachImages([data as DbProduct], { throwOnError: true });
   return product ?? null;
 }
 

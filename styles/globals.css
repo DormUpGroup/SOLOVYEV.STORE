@@ -5765,6 +5765,11 @@ html[data-theme="light"] .account-icon-btn--signed-in {
   line-height: 1.35;
 }
 
+.checkout-item-meta a {
+  color: inherit;
+  text-decoration: none;
+}
+
 .checkout-item-meta span {
   display: block;
   margin-top: 6px;
@@ -5796,7 +5801,7 @@ html[data-theme="light"] .account-icon-btn--signed-in {
 .checkout-line,
 .checkout-total {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 5.75rem;
+  grid-template-columns: minmax(0, 1fr) minmax(5.75rem, auto);
   gap: 12px;
   margin: 0;
   align-items: baseline;
@@ -5829,6 +5834,67 @@ html[data-theme="light"] .account-icon-btn--signed-in {
   line-height: 1.5;
 }
 
+.checkout-guest-offer {
+  margin-bottom: 24px;
+}
+
+.checkout-guest-offer .account-muted {
+  margin: 0 0 16px;
+  line-height: 1.5;
+}
+
+.checkout-guest-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.checkout-ref-box {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid var(--border-color);
+}
+
+.checkout-ref-box span {
+  color: var(--text-mute);
+  font-size: 13px;
+}
+
+.checkout-ref-box strong {
+  font-size: 28px;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkout-success-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.order-lookup-form {
+  margin-top: 0;
+}
+
+.order-lookup-result {
+  display: grid;
+  gap: 16px;
+}
+
+.order-lookup-meta {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.order-lookup-meta span {
+  color: var(--text-mute);
+}
+
 @media (max-width: 640px) {
   .checkout-items li {
     grid-template-columns: 64px minmax(0, 1fr) 4.75rem;
@@ -5842,7 +5908,7 @@ html[data-theme="light"] .account-icon-btn--signed-in {
 
   .checkout-line,
   .checkout-total {
-    grid-template-columns: minmax(0, 1fr) 4.75rem;
+    grid-template-columns: minmax(0, 1fr) minmax(4.75rem, auto);
   }
 
   .checkout-totals {
@@ -5853,7 +5919,7 @@ html[data-theme="light"] .account-icon-btn--signed-in {
 .checkout-shipping {
   border: 0;
   padding: 0;
-  margin: 0;
+  margin: 0 0 28px;
   display: grid;
   gap: 12px;
 }

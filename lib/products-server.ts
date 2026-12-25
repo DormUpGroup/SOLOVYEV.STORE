@@ -7,6 +7,7 @@ import { isScheduledPublication } from "@/lib/product-publication";
 import { inferClothingType } from "@/lib/clothing-types";
 import { fetchProductsForPublic, fetchProductBySlug, fetchMadeToOrderProducts, fetchBrandNewProducts } from "@/lib/supabase-products";
 import { isSupabaseConfigured, hasSupabaseServiceRole } from "@/lib/supabase";
+import { withLastGood } from "@/lib/last-good";
 
 export const STORE_TAG = "store";
 
@@ -33,12 +34,12 @@ async function fetchProductsCached(): Promise<Product[]> {
   return fetchProductsForPublic();
 }
 
-export const getProducts = unstable_cache(fetchProductsCached, ["store-public-products"], {
+const cachedProducts = unstable_cache(fetchProductsCached, ["store-public-products"], {
   tags: [STORE_TAG],
   revalidate: 60,
 });
 
-export const getMadeToOrderProducts = unstable_cache(
+const cachedMadeToOrderProducts = unstable_cache(
   async () => {
     if (!isSupabaseConfigured() || !hasSupabaseServiceRole()) return [];
     return fetchMadeToOrderProducts();
@@ -47,7 +48,7 @@ export const getMadeToOrderProducts = unstable_cache(
   { tags: [STORE_TAG], revalidate: 60 },
 );
 
-export const getBrandNewProducts = unstable_cache(
+const cachedBrandNewProducts = unstable_cache(
   async () => {
     if (!isSupabaseConfigured() || !hasSupabaseServiceRole()) {
       return jsonFallbackProducts().filter(isBrandNewProduct);
@@ -57,6 +58,10 @@ export const getBrandNewProducts = unstable_cache(
   ["store-public-brand-new"],
   { tags: [STORE_TAG], revalidate: 60 },
 );
+
+export const getProducts = withLastGood("products", cachedProducts, [] as Product[]);
+export const getMadeToOrderProducts = withLastGood("made-to-order", cachedMadeToOrderProducts, [] as Product[]);
+export const getBrandNewProducts = withLastGood("brand-new", cachedBrandNewProducts, [] as Product[]);
 
 function mergeProductsById(...lists: Product[][]): Product[] {
   const seen = new Set<number>();
@@ -74,16 +79,19 @@ function mergeProductsById(...lists: Product[][]): Product[] {
 async function fetchBrandCatalogProducts(): Promise<Product[]> {
   const [catalog, brandNew, madeToOrder] = await Promise.all([
     fetchProductsCached(),
-    getBrandNewProducts(),
-    getMadeToOrderProducts(),
+    cachedBrandNewProducts(),
+    cachedMadeToOrderProducts(),
   ]);
   return mergeProductsById(catalog, brandNew, madeToOrder);
 }
 
-export const getBrandCatalogProducts = unstable_cache(
-  fetchBrandCatalogProducts,
-  ["store-brand-catalog-products"],
-  { tags: [STORE_TAG], revalidate: 60 },
+export const getBrandCatalogProducts = withLastGood(
+  "brand catalog",
+  unstable_cache(fetchBrandCatalogProducts, ["store-brand-catalog-products"], {
+    tags: [STORE_TAG],
+    revalidate: 60,
+  }),
+  [] as Product[],
 );
 
 export const getProductBySlugFromStore = cache(async (slug: string): Promise<Product | undefined> => {

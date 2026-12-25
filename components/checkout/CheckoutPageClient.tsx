@@ -27,13 +27,14 @@ import {
   type ShippingMethod,
 } from "@/lib/checkout/shipping";
 import { trackBeginCheckout } from "@/lib/analytics";
+import { checkoutLoginHref } from "@/lib/customer-auth";
 import { useSearchParams } from "next/navigation";
 
 export function CheckoutPageClient() {
   const params = useSearchParams();
   const { products, config } = useStore();
-  const { cart, clearCart } = useCart();
-  const { user, firstOrderDiscountEligible, consumeFirstOrderDiscount } = useAuth();
+  const { cart, clearCart, isHydrated: cartReady } = useCart();
+  const { user, loading: authLoading, firstOrderDiscountEligible, consumeFirstOrderDiscount } = useAuth();
   const { dict } = useI18n();
   const copy = dict.checkout;
   const [shipping, setShipping] = useState<ShippingMethod>("pickup");
@@ -45,6 +46,7 @@ export function CheckoutPageClient() {
   );
 
   useEffect(() => {
+    if (!user) return;
     fetch("/api/account")
       .then(async (response) => {
         if (!response.ok) return;
@@ -55,7 +57,7 @@ export function CheckoutPageClient() {
         if (body.profile?.phone) setPhone((current) => current || body.profile!.phone || "");
       })
       .catch(() => undefined);
-  }, []);
+  }, [user]);
 
   const productSubtotal = useMemo(
     () =>
@@ -82,6 +84,10 @@ export function CheckoutPageClient() {
 
   const startPayment = async () => {
     if (cart.length === 0 || busy) return;
+    if (!user && !fullName.trim()) {
+      setError(copy.nameRequired);
+      return;
+    }
     setBusy(true);
     setError("");
     trackBeginCheckout(total, cart.length);
@@ -98,15 +104,14 @@ export function CheckoutPageClient() {
       });
       const data = await response.json() as { error?: string; paymentUrl?: string };
       if (!response.ok || !data.paymentUrl) {
-        throw new Error(
-          response.status === 503
-            ? copy.notConfigured
-            : response.status === 400 && data.error === "Israeli mobile phone required"
-              ? copy.phoneRequired
-              : data.error === "order_failed"
-                ? copy.orderFailed
-                : copy.paymentFailed,
-        );
+        const message =
+          response.status === 503 ? copy.notConfigured
+          : response.status === 429 ? dict.orderLookup.tooMany
+          : data.error === "Israeli mobile phone required" ? copy.phoneRequired
+          : data.error === "Name required" ? copy.nameRequired
+          : data.error === "order_failed" ? copy.orderFailed
+          : copy.paymentFailed;
+        throw new Error(message);
       }
       consumeFirstOrderDiscount();
       clearCart();
@@ -124,10 +129,20 @@ export function CheckoutPageClient() {
         <div className="account-page-header">
           <p className="account-eyebrow">SOLOVYEV STORE</p>
           <h1>{copy.title}</h1>
-          {!user ? <p className="account-muted">{dict.account.signInHelp}</p> : null}
         </div>
 
-        {cart.length === 0 ? (
+        {!authLoading && !user && cart.length > 0 ? (
+          <section className="account-card checkout-guest-offer">
+            <h2 className="checkout-section-title">{copy.guestTitle}</h2>
+            <p className="account-muted">{copy.guestDiscount}</p>
+            <div className="checkout-guest-actions">
+              <Link href={checkoutLoginHref("/checkout")} className="btn-secondary">{copy.signIn}</Link>
+              <Link href="/register?checkout=1" className="btn-secondary">{copy.register}</Link>
+            </div>
+          </section>
+        ) : null}
+
+        {!cartReady ? null : cart.length === 0 ? (
           <div className="account-empty-block">
             <p className="account-muted">{copy.empty}</p>
             <Link href="/drops" className="btn-secondary account-empty-link">{copy.shop}</Link>

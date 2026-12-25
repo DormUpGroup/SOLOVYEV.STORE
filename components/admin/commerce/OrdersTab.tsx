@@ -311,7 +311,7 @@ export function OrdersTab({ showToast, onOrderSeen, onUnseenOrdersRefresh }: Ord
             className={styles.input}
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
-            placeholder="Search order ref or email"
+            placeholder="Search order ref, email, name or phone"
             style={{ minWidth: 220 }}
           />
           <select
@@ -371,7 +371,7 @@ export function OrdersTab({ showToast, onOrderSeen, onUnseenOrdersRefresh }: Ord
                     <td>{order.orderRef}</td>
                     <td>{new Date(order.createdAt).toLocaleString()}</td>
                     <td>
-                      {order.customerEmail || "—"}
+                      {order.customerEmail || (order.isGuest ? "Guest" : "—")}
                       {order.customerName ? (
                         <div className={styles.hint}>{order.customerName}</div>
                       ) : null}
@@ -431,7 +431,7 @@ export function OrdersTab({ showToast, onOrderSeen, onUnseenOrdersRefresh }: Ord
                   {new Date(selected.createdAt).toLocaleString()}
                 </p>
                 <p className={styles.hint}>
-                  {selected.customerEmail || "Unknown customer"}
+                  {selected.customerEmail || (selected.isGuest ? "Guest (no account)" : "Unknown customer")}
                   {selected.customerName ? ` · ${selected.customerName}` : ""}
                   {selected.customerPhone ? ` · ${selected.customerPhone}` : ""}
                 </p>

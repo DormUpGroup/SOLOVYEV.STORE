@@ -20,10 +20,14 @@ const HIDDEN_PATHS = new Set([
   "/welcome",
   "/account",
   "/auth/callback",
+  "/checkout",
+  "/order",
 ]);
 
 export function isRegisterPromoHiddenPath(pathname: string): boolean {
-  if (HIDDEN_PATHS.has(pathname) || pathname.startsWith("/account/")) return true;
+  if (HIDDEN_PATHS.has(pathname) || pathname.startsWith("/account/") || pathname.startsWith("/checkout/")) {
+    return true;
+  }
   if (pathname === "/admin" || pathname.startsWith("/admin/") || pathname.startsWith("/admin-internal")) {
     return true;
   }

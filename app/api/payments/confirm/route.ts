@@ -5,7 +5,6 @@ import { confirmGrowOrder } from "@/lib/grow/fulfill";
 export async function POST(request: NextRequest) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
 
   const body = await request.json() as { orderRef?: string };
   const orderRef = body.orderRef?.trim();
@@ -14,7 +13,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const result = await confirmGrowOrder(orderRef, { expectedUserId: user.id });
+    const result = await confirmGrowOrder(orderRef, { viewerUserId: user?.id ?? null });
     if (result.ok) return NextResponse.json({ ok: true, orderRef: result.orderRef });
     if (result.pending) {
       return NextResponse.json({ ok: false, pending: true, orderRef: result.orderRef }, { status: 202 });

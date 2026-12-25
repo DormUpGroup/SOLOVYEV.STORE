@@ -24,7 +24,8 @@ type ProfileRow = {
 
 type OrderRow = {
   id: string;
-  user_id: string;
+  user_id: string | null;
+  customer_name?: string | null;
   order_ref: string;
   status: string;
   currency_code: string;
@@ -48,9 +49,9 @@ type OrderRow = {
 };
 
 const ADMIN_ORDER_LIST_SELECT =
-  "id,user_id,order_ref,status,currency_code,currency_symbol,subtotal,discount_percent,discount_amount,created_at,updated_at,admin_seen_at,order_items(id)";
+  "id,user_id,customer_name,order_ref,status,currency_code,currency_symbol,subtotal,discount_percent,discount_amount,created_at,updated_at,admin_seen_at,order_items(id)";
 const ADMIN_ORDER_LIST_SELECT_LEGACY =
-  "id,user_id,order_ref,status,currency_code,currency_symbol,subtotal,discount_percent,discount_amount,created_at,updated_at,order_items(id)";
+  "id,user_id,customer_name,order_ref,status,currency_code,currency_symbol,subtotal,discount_percent,discount_amount,created_at,updated_at,order_items(id)";
 
 function isMissingAdminSeenColumn(
   error: { message?: string; code?: string; details?: string; hint?: string } | null,
@@ -94,8 +95,9 @@ function mapOrderRow(
     id: row.id,
     orderRef: row.order_ref,
     userId: row.user_id,
+    isGuest: !row.user_id,
     customerEmail: profile?.email ?? null,
-    customerName: profile?.display_name ?? null,
+    customerName: profile?.display_name ?? row.customer_name ?? null,
     status,
     currencyCode: row.currency_code,
     currencySymbol: row.currency_symbol,
@@ -128,7 +130,13 @@ export async function listAdminUsers(options: {
       .from("orders")
       .select("user_id");
     if (orderIdsError) throw new Error(orderIdsError.message);
-    orderUserIds = [...new Set((orderRows ?? []).map((row) => row.user_id as string))];
+    orderUserIds = [
+      ...new Set(
+        (orderRows ?? [])
+          .map((row) => row.user_id as string | null)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
     if (!orderUserIds.length) return { users: [], total: 0 };
   }
 
@@ -291,8 +299,11 @@ export async function listAdminOrders(options: {
       query = query.gte("created_at", options.since);
     }
     if (search) {
-      const escaped = search.replace(/[%_,]/g, "");
-      query = query.ilike("order_ref", `%${escaped}%`);
+      const escaped = search.replace(/[%_,()"\\]/g, "");
+      const filters = [`order_ref.ilike.%${escaped}%`, `customer_name.ilike.%${escaped}%`];
+      const digits = escaped.replace(/\D/g, "").replace(/^972/, "");
+      if (digits.length >= 4) filters.push(`customer_phone.ilike.%${digits}%`);
+      query = query.or(filters.join(","));
     }
     return query;
   };
@@ -337,11 +348,10 @@ export async function listAdminOrders(options: {
       }
       if (!emailRes.error && emailRes.data) {
         orderRows = emailRes.data as Array<OrderRow & { order_items?: { id: number }[] }>;
-        const userIdsAll = [...new Set(orderRows.map((o) => o.user_id))];
-        const profilesMap = await loadProfilesMap(userIdsAll);
+        const profilesMap = await loadProfilesMap(orderRows.map((o) => o.user_id));
         return {
           orders: orderRows.map((row) =>
-            mapOrderRow(row, profilesMap.get(row.user_id) ?? null, row.order_items?.length ?? 0),
+            mapOrderRow(row, profileFor(profilesMap, row.user_id), row.order_items?.length ?? 0),
           ),
           total: emailRes.count ?? orderRows.length,
         };
@@ -349,19 +359,25 @@ export async function listAdminOrders(options: {
     }
   }
 
-  const userIds = [...new Set(orderRows.map((o) => o.user_id))];
-  const profilesMap = await loadProfilesMap(userIds);
+  const profilesMap = await loadProfilesMap(orderRows.map((o) => o.user_id));
 
   return {
     orders: orderRows.map((row) =>
-      mapOrderRow(row, profilesMap.get(row.user_id) ?? null, row.order_items?.length ?? 0),
+      mapOrderRow(row, profileFor(profilesMap, row.user_id), row.order_items?.length ?? 0),
     ),
     total: count ?? orderRows.length,
   };
 }
 
-async function loadProfilesMap(userIds: string[]) {
-  const map = new Map<string, { email: string; display_name: string | null; phone: string | null }>();
+type ProfileSummary = { email: string; display_name: string | null; phone: string | null };
+
+function profileFor(map: Map<string, ProfileSummary>, userId: string | null): ProfileSummary | null {
+  return userId ? map.get(userId) ?? null : null;
+}
+
+async function loadProfilesMap(orderUserIds: Array<string | null>) {
+  const map = new Map<string, ProfileSummary>();
+  const userIds = [...new Set(orderUserIds.filter((id): id is string => Boolean(id)))];
   if (!userIds.length) return map;
   const admin = createServiceClient();
   const { data, error } = await admin
@@ -384,7 +400,7 @@ export async function getAdminOrder(id: string): Promise<AdminOrderDetail | null
   let { data, error } = await admin
     .from("orders")
     .select(
-      "id,user_id,order_ref,status,currency_code,currency_symbol,subtotal,discount_percent,discount_amount,whatsapp_url,customer_phone,admin_notes,tracking_code,shipping_method,shipping_amount,card_last4,grow_transaction_id,paid_at,assignee,created_at,updated_at,admin_seen_at,order_items(*)",
+      "id,user_id,customer_name,order_ref,status,currency_code,currency_symbol,subtotal,discount_percent,discount_amount,whatsapp_url,customer_phone,admin_notes,tracking_code,shipping_method,shipping_amount,card_last4,grow_transaction_id,paid_at,assignee,created_at,updated_at,admin_seen_at,order_items(*)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -393,7 +409,7 @@ export async function getAdminOrder(id: string): Promise<AdminOrderDetail | null
     const fallback = await admin
       .from("orders")
       .select(
-        "id,user_id,order_ref,status,currency_code,currency_symbol,subtotal,discount_percent,discount_amount,whatsapp_url,customer_phone,admin_notes,tracking_code,shipping_method,shipping_amount,card_last4,grow_transaction_id,paid_at,assignee,created_at,updated_at,order_items(*)",
+        "id,user_id,customer_name,order_ref,status,currency_code,currency_symbol,subtotal,discount_percent,discount_amount,whatsapp_url,customer_phone,admin_notes,tracking_code,shipping_method,shipping_amount,card_last4,grow_transaction_id,paid_at,assignee,created_at,updated_at,order_items(*)",
       )
       .eq("id", id)
       .maybeSingle();
@@ -406,7 +422,7 @@ export async function getAdminOrder(id: string): Promise<AdminOrderDetail | null
 
   const row = data as OrderRow & { order_items?: OrderItemRow[] };
   const profilesMap = await loadProfilesMap([row.user_id]);
-  const profile = profilesMap.get(row.user_id) ?? null;
+  const profile = profileFor(profilesMap, row.user_id);
   const items = (row.order_items ?? []).map(mapOrderItem);
   const base = mapOrderRow(row, profile, items.length);
   const customerPhone = (row.customer_phone?.trim() || profile?.phone?.trim() || null) as string | null;
@@ -414,7 +430,7 @@ export async function getAdminOrder(id: string): Promise<AdminOrderDetail | null
     phone: customerPhone,
     orderRef: row.order_ref,
     itemTitles: items.map((item) => item.productTitle),
-    customerName: profile?.display_name ?? null,
+    customerName: base.customerName,
   });
 
   return {

@@ -538,8 +538,13 @@ export interface Dictionary {
     pay: string;
     redirecting: string;
     confirming: string;
+    confirmingBody: string;
     successTitle: string;
     successBody: string;
+    pendingTitle: string;
+    pendingBody: string;
+    failedTitle: string;
+    failedBody: string;
     viewOrders: string;
     notConfigured: string;
     phoneRequired: string;
@@ -547,5 +552,34 @@ export interface Dictionary {
     orderFailed: string;
     free: string;
     osekNote: string;
+    guestTitle: string;
+    guestDiscount: string;
+    signIn: string;
+    register: string;
+    nameRequired: string;
+    orderNumber: string;
+    copyRef: string;
+    copied: string;
+    guestSaveRef: string;
+    findOrder: string;
+  };
+  orderLookup: {
+    title: string;
+    hint: string;
+    refLabel: string;
+    refPlaceholder: string;
+    phoneLabel: string;
+    submit: string;
+    searching: string;
+    notFound: string;
+    tooMany: string;
+    shipping: string;
+    tracking: string;
+    total: string;
+    searchAgain: string;
+    statuses: Record<
+      "pending_payment" | "pending_whatsapp" | "in_chat" | "paid" | "shipped" | "completed" | "cancelled",
+      string
+    >;
   };
 }

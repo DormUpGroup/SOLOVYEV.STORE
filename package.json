@@ -15,6 +15,8 @@
     "lint": "eslint",
     "test:pricing": "node --test scripts/test-pricing.mjs",
     "test:brand-logos": "node --test scripts/test-brand-logos.mjs",
+    "test:guest-checkout": "node --test scripts/test-guest-checkout.mjs",
+    "test:last-good": "node --test scripts/test-last-good.mjs",
     "clean": "node scripts/clean.mjs",
     "import:instagram": "node scripts/import-instagram-products.mjs from-raw data/instagram-raw.json && node scripts/import-instagram-products.mjs merge",
     "import:brand-logos": "node scripts/download-brand-logos.mjs",

@@ -13,7 +13,7 @@ import { approveMakeGrowTransaction } from "@/lib/grow/make";
 
 type OrderPaymentRow = {
   id: string;
-  user_id: string;
+  user_id: string | null;
   order_ref: string;
   status: string;
   subtotal: number | string;
@@ -118,7 +118,7 @@ export async function fulfillGrowCallback(
 
 export async function confirmGrowOrder(
   orderRef: string,
-  options?: { expectedUserId?: string },
+  options: { viewerUserId: string | null },
 ): Promise<{ ok: boolean; pending?: boolean; orderRef?: string; error?: string }> {
   const admin = createServiceClient();
   const { data: order, error } = await admin
@@ -129,7 +129,7 @@ export async function confirmGrowOrder(
 
   if (error) return { ok: false, error: error.message };
   if (!order) return { ok: false, error: "Order not found" };
-  if (options?.expectedUserId && order.user_id !== options.expectedUserId) {
+  if (order.user_id && order.user_id !== options.viewerUserId) {
     return { ok: false, error: "Order not found" };
   }
   if (order.status === "paid" || order.status === "shipped" || order.status === "completed") {

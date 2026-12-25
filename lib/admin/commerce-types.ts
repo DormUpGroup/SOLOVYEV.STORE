@@ -60,7 +60,8 @@ export interface AdminOrderItemRow {
 export interface AdminOrderRow {
   id: string;
   orderRef: string;
-  userId: string;
+  userId: string | null;
+  isGuest: boolean;
   customerEmail: string | null;
   customerName: string | null;
   status: OrderStatus;

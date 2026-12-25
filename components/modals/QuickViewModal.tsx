@@ -13,8 +13,6 @@ import { trackBeginCheckout, trackViewItem } from "@/lib/analytics";
 import { useCart } from "@/components/providers/CartProvider";
 import { useUI } from "@/components/providers/UIProvider";
 import { useI18n } from "@/components/providers/I18nProvider";
-import { useAuth } from "@/components/providers/AuthProvider";
-import { checkoutLoginHref } from "@/lib/customer-auth";
 import { ProductImageLoupe } from "@/components/ui/ProductImageLoupe";
 import { FavoriteButton } from "@/components/catalog/FavoriteButton";
 import { GuestDiscountLink } from "@/components/promo/GuestDiscountLink";
@@ -27,7 +25,6 @@ export function QuickViewModal() {
   const { activeModal, selectedProduct, closeAll } = useUI();
   const { addToCart } = useCart();
   const { dict } = useI18n();
-  const { user } = useAuth();
   const { product, sellTrade } = dict;
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
   const [activeImg, setActiveImg] = useState<string>("");
@@ -99,7 +96,7 @@ export function QuickViewModal() {
     if (unavailable) return;
     if (!addToCart(selectedProduct.id, selectedSize || "")) return;
     trackBeginCheckout(selectedProduct.price > 0 ? salePrice : selectedProduct.price, 1);
-    window.location.href = user ? "/checkout" : checkoutLoginHref("/checkout");
+    window.location.href = "/checkout";
   };
 
   return (
